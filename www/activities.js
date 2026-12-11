@@ -33,12 +33,13 @@ class Activity {
 
 /* ---------- Trivia: five questions, three right to pass ---------- */
 class Trivia extends Activity {
-  constructor(rng, bank, title) {
+  constructor(rng, bank, title, level) {
     super(rng);
     this.title = title || "Trivia";
     this.rules = "Five questions. Answer at least three correctly to pass. Every right answer earns a star toward your score.";
-    this.questions = this.rng.sample(TRIVIA[bank], 5).map(([q, opts, ans, why]) => {
-      const order = this.rng.shuffle([0, 1, 2]);
+    const banks = level === "little" ? TRIVIA_LITTLE : level === "grownup" ? TRIVIA_GROWNUP : TRIVIA;
+    this.questions = this.rng.sample(banks[bank], 5).map(([q, opts, ans, why]) => {
+      const order = this.rng.shuffle(opts.map((_, k) => k));
       return [q, order.map(o => opts[o]), order.indexOf(ans), why];
     });
     this.round = 0; this.score = 0;
@@ -61,9 +62,10 @@ class Trivia extends Activity {
 
 /* ---------- Mazes ---------- */
 class Maze extends Activity {
-  constructor(rng, theme, title) {
+  constructor(rng, theme, title, level) {
     super(rng);
-    const t = MAZE_THEMES[theme];
+    const t = Object.assign({}, MAZE_THEMES[theme]);
+    t.size = level === "little" ? 3 : level === "grownup" ? 7 : t.size;
     this.title = title || "Maze"; this.theme = t; this.size = t.size;
     this.rules = `You are in ${t.place}. You start in the top left corner, at row 1, column 1. The way out is in the bottom right corner, at row ${t.size}, column ${t.size}. North is up, south is down, east is right and west is left. Each step, you hear which ways are open.`;
     const n = this.size;
@@ -157,12 +159,15 @@ const TEAM = {
 };
 
 class Team extends Activity {
-  constructor(rng, id) {
+  constructor(rng, id, level) {
     super(rng);
     const t = TEAM[id];
     this.title = t.title; this.rules = t.rules; this.mistakes = 0; this.round = 0;
     this.steps = t.steps.map(([q, opts, ans, right, hint]) => {
-      const order = this.rng.shuffle(opts.map((_, k) => k));
+      // Little Stars choose between the right answer and one other.
+      let keep = opts.map((_, k) => k);
+      if (level === "little") keep = [ans, this.rng.choice(keep.filter(k => k !== ans))];
+      const order = this.rng.shuffle(keep);
       return [q, order.map(o => opts[o]), order.indexOf(ans), right, hint];
     });
   }
@@ -218,15 +223,17 @@ class DressUp extends Activity {
 }
 
 class UnicornSpa extends Activity {
-  constructor(rng) {
+  constructor(rng, level) {
     super(rng);
+    this.level = level || "explorer";
     this.title = "Unicorn Spa";
     this.rules = "Twinkle is at the Unicorn Spa. Braid ribbons into her mane by finishing each color pattern. Five patterns.";
     this.round = 0; this.score = 0; this.newRound();
   }
   newRound() {
     const colors = ["pink", "purple", "white", "blue", "gold", "mint"];
-    const len = this.rng.randint(2, 3), unit = this.rng.sample(colors, len);
+    const len = this.level === "little" ? 2 : this.level === "grownup" ? this.rng.randint(3, 4) : this.rng.randint(2, 3);
+    const unit = this.rng.sample(colors, len);
     const shown = unit.length * 2 + this.rng.randint(0, len - 1);
     this.seq = Array.from({length: shown}, (_, k) => unit[k % len]);
     this.answer = unit[shown % len];
@@ -248,22 +255,25 @@ class UnicornSpa extends Activity {
 }
 
 class BerryBakeOff extends Activity {
-  constructor(rng) {
+  constructor(rng, level) {
     super(rng);
+    this.level = level || "explorer";
     this.title = "Berry Bake-Off";
     this.rules = "Poppy's recipes need an exact number of strawberries. You have three scoops of different sizes. Fill the bowl to exactly the right number, using as few scoops as you can. Too many and the bowl overflows! Three recipes.";
     this.recipe = 0; this.points = 0; this.newRecipe();
   }
   newRecipe() {
-    this.scoops = this.rng.choice([[1, 3, 4], [1, 4, 5], [2, 3, 5], [1, 2, 5]]);
-    this.target = this.rng.randint(7, 14); this.level = 0; this.used = 0;
+    if (this.level === "little") { this.scoops = [1, 2, 3]; this.target = this.rng.randint(4, 8); }
+    else if (this.level === "grownup") { this.scoops = this.rng.choice([[3, 5, 7], [4, 6, 9], [5, 7, 8], [2, 7, 9]]); this.target = this.rng.randint(16, 29); }
+    else { this.scoops = this.rng.choice([[1, 3, 4], [1, 4, 5], [2, 3, 5], [1, 2, 5]]); this.target = this.rng.randint(7, 14); }
+    this.bowl = 0; this.used = 0;
     const best = [0];
     for (let t = 1; t <= this.target; t++) { best[t] = 99; for (const s of this.scoops) if (s <= t) best[t] = Math.min(best[t], best[t - s] + 1); }
-    if (best[this.target] >= 99) { this.target++; return this.newRecipe(); }
+    if (best[this.target] >= 99) return this.newRecipe();
     this.best = best[this.target];
     this.dish = ["strawberry tarts", "berry muffins", "a jam roll", "a berry trifle", "strawberry pancakes"][this.rng.randrange(5)];
   }
-  prompt() { return `Recipe ${this.recipe + 1} of 3: ${this.dish}. It needs exactly ${this.target} strawberries. The bowl has ${this.level}. Scoops used: ${this.used}.`; }
+  prompt() { return `Recipe ${this.recipe + 1} of 3: ${this.dish}. It needs exactly ${this.target} strawberries. The bowl has ${this.bowl}. Scoops used: ${this.used}.`; }
   options() { return this.scoops.map(s => `Add a scoop of ${plural(s, "strawberry").replace("strawberrys", "strawberries")}`); }
   next(text) {
     this.recipe++;
@@ -272,27 +282,29 @@ class BerryBakeOff extends Activity {
     return {text, sound: "ding"};
   }
   choose(i) {
-    this.level += this.scoops[i]; this.used++;
-    if (this.level > this.target) return this.next(`Oh no, ${this.level} is too many! The bowl overflows, so Poppy starts a new batch.`);
-    if (this.level === this.target) {
+    this.bowl += this.scoops[i]; this.used++;
+    if (this.bowl > this.target) return this.next(`Oh no, ${this.bowl} is too many! The bowl overflows, so Poppy starts a new batch.`);
+    if (this.bowl === this.target) {
       if (this.used <= this.best) { this.points += 2; return this.next(`Exactly ${this.target} in only ${this.used} scoops. Perfect! 2 points.`); }
       this.points += 1;
       return this.next(`Exactly ${this.target}, in ${this.used} scoops. 1 point. It could be done in ${this.best}.`);
     }
-    return {text: `The bowl now has ${this.level} strawberries.`, sound: "pop"};
+    return {text: `The bowl now has ${this.bowl} strawberries.`, sound: "pop"};
   }
   stars() { return !this.done ? 0 : this.points === 6 ? 3 : this.points >= 4 ? 2 : 1; }
 }
 
 class DanceParty extends Activity {
-  constructor(rng) {
+  constructor(rng, level) {
     super(rng);
+    this.start = level === "little" ? 2 : level === "grownup" ? 4 : 3;
+    this.grow = level === "grownup" ? 2 : 1;
     this.title = "Dance Party";
-    this.rules = "The music is playing! Giggles shows you a dance. Remember the moves, choose I am ready, then do the moves in the same order. The dance gets longer each level: three, four, then five moves.";
+    this.rules = "The music is playing! Giggles shows you a dance. Remember the moves, choose I am ready, then do the moves in the same order. The dance gets longer each level.";
     this.moves = ["Spin", "Clap", "Jump", "Wiggle"];
     this.level = 0; this.score = 0; this.newLevel();
   }
-  newLevel() { this.seq = Array.from({length: 3 + this.level}, () => this.rng.choice(this.moves)); this.showing = true; this.pos = 0; }
+  newLevel() { this.seq = Array.from({length: this.start + this.grow * this.level}, () => this.rng.choice(this.moves)); this.showing = true; this.pos = 0; }
   prompt() {
     if (this.showing) return `Level ${this.level + 1} of 3. Giggles dances: ${this.seq.map(m => m.toLowerCase()).join(", ")}. Choose I am ready when you remember.`;
     return `Your turn! Move ${this.pos + 1} of ${this.seq.length}?`;
@@ -315,16 +327,18 @@ class DanceParty extends Activity {
 }
 
 class StickerPairs extends Activity {
-  constructor(rng) {
+  constructor(rng, level) {
     super(rng);
+    this.pairs = level === "little" ? 3 : level === "grownup" ? 6 : 4;
+    const n = this.pairs * 2;
     this.title = "Sticker Pairs";
-    this.rules = "Eight stickers lie face down, numbered 1 to 8. Turn over two each turn. Matching stickers stay face up. Find all four pairs in as few turns as you can.";
-    const pics = this.rng.sample(["unicorn", "heart", "cupcake", "star", "rainbow", "crown", "teddy bear", "strawberry"], 4);
+    this.rules = `${n} stickers lie face down, numbered 1 to ${n}. Turn over two each turn. Matching stickers stay face up. Find all ${this.pairs} pairs in as few turns as you can.`;
+    const pics = this.rng.sample(["unicorn", "heart", "cupcake", "star", "rainbow", "crown", "teddy bear", "strawberry"], this.pairs);
     this.cards = this.rng.shuffle(pics.concat(pics)); this.matched = new Set(); this.first = null; this.turns = 0;
   }
-  hidden() { const h = []; for (let k = 0; k < 8; k++) if (!this.matched.has(k) && k !== this.first) h.push(k); return h; }
+  hidden() { const h = []; for (let k = 0; k < this.cards.length; k++) if (!this.matched.has(k) && k !== this.first) h.push(k); return h; }
   prompt() {
-    return this.first === null ? `Turn ${this.turns + 1}. Pairs found: ${this.matched.size / 2} of 4. Choose the first sticker.`
+    return this.first === null ? `Turn ${this.turns + 1}. Pairs found: ${this.matched.size / 2} of ${this.pairs}. Choose the first sticker.`
       : `Sticker ${this.first + 1} is a ${this.cards[this.first]}. Choose the second sticker.`;
   }
   options() { return this.hidden().map(k => `Sticker ${k + 1}`); }
@@ -335,39 +349,46 @@ class StickerPairs extends Activity {
     if (this.cards[a] === this.cards[k]) {
       this.matched.add(a); this.matched.add(k);
       const text = `Sticker ${k + 1} is a ${this.cards[k]} too. A match!`;
-      if (this.matched.size === 8) return this.finish(`${text} All pairs found in ${this.turns} turns!`);
+      if (this.matched.size === this.cards.length) return this.finish(`${text} All pairs found in ${this.turns} turns!`);
       return {text, sound: "correct"};
     }
     return {text: `Sticker ${k + 1} is a ${this.cards[k]}. No match. Sticker ${a + 1} was a ${this.cards[a]}.`, sound: "wrong"};
   }
-  stars() { return !this.done ? 0 : this.turns <= 6 ? 3 : this.turns <= 9 ? 2 : 1; }
+  stars() { return !this.done ? 0 : this.turns <= this.pairs * 1.5 ? 3 : this.turns <= this.pairs * 2.25 ? 2 : 1; }
 }
 
 class TeaParty extends Activity {
-  constructor(rng) {
+  constructor(rng, level) {
     super(rng);
+    this.guestsPerTable = level === "little" ? 2 : level === "grownup" ? 4 : 3;
     this.title = "Tea Party Planner";
     this.rules = "Plan the seats at Princess Puffcloud's tea party. Listen to the clues, then choose a seat for each guest. Three tables to set.";
     this.table = 0; this.mistakes = 0; this.newTable();
   }
   newTable() {
-    const guests = this.rng.sample(["Hugsley", "Twinkle", "Poppy", "Stella", "Giggles", "Coco", "Dreamy", "Pudding"], 3);
-    this.seats = ["left seat", "middle seat", "right seat"];
+    const n = this.guestsPerTable;
+    const guests = this.rng.sample(["Hugsley", "Twinkle", "Poppy", "Stella", "Giggles", "Coco", "Dreamy", "Pudding"], n);
+    this.seats = n === 2 ? ["left seat", "right seat"] : n === 3 ? ["left seat", "middle seat", "right seat"]
+      : ["far left seat", "middle left seat", "middle right seat", "far right seat"];
+    const perm = this.rng.shuffle(this.seats.map((_, k) => k));
     this.answer = {};
-    const perm = this.rng.shuffle([0, 1, 2]);
     guests.forEach((g, k) => { this.answer[g] = perm[k]; });
-    const [a, b, c] = guests;
-    this.clues = [`${a} sits in the ${this.seats[this.answer[a]]}.`, `${b} does not sit in the ${this.seats[this.answer[c]]}.`];
+    // One clue places the first guest; each later clue rules out the seats of the guests after it.
+    this.clues = [`${guests[0]} sits in the ${this.seats[this.answer[guests[0]]]}.`];
+    for (let k = 1; k < n - 1; k++) {
+      const later = guests.slice(k + 1).map(g => `the ${this.seats[this.answer[g]]}`);
+      this.clues.push(`${guests[k]} does not sit in ${later.join(" or ")}.`);
+    }
     this.order = guests; this.k = 0; this.taken = {};
   }
+  free() { return this.seats.map((_, s) => s).filter(s => !Object.values(this.taken).includes(s)); }
   prompt() { return `Table ${this.table + 1} of 3. Clues: ${this.clues.join(" ")} Where does ${this.order[this.k]} sit?`; }
-  options() { return this.seats.filter((_, s) => !Object.values(this.taken).includes(s)).map(cap); }
+  options() { return this.free().map(s => cap(this.seats[s])); }
   choose(i) {
-    const free = [0, 1, 2].filter(s => !Object.values(this.taken).includes(s));
-    const seat = free[i], guest = this.order[this.k];
+    const seat = this.free()[i], guest = this.order[this.k];
     if (seat !== this.answer[guest]) { this.mistakes++; return {text: `Hmm, that does not fit the clues for ${guest}. Try another seat.`, sound: "wrong"}; }
     this.taken[guest] = seat; this.k++;
-    if (this.k < 3) return {text: `${guest} sits in the ${this.seats[seat]}.`, sound: "pop"};
+    if (this.k < this.order.length) return {text: `${guest} sits in the ${this.seats[seat]}.`, sound: "pop"};
     this.table++;
     const text = `${guest} sits in the ${this.seats[seat]}. The table is set! Tea is served.`;
     if (this.table === 3) return this.finish(`${text} All three tables are ready, with ${plural(this.mistakes, "mix-up")}.`);
@@ -379,21 +400,21 @@ class TeaParty extends Activity {
 
 // The Fun Corner list; keys are used for saved best stars.
 const FUN_GAMES = [
-  {key: "dressup", title: "Dress-Up Studio", about: "choose a party look with Stella", make: rng => new DressUp(rng)},
-  {key: "spa", title: "Unicorn Spa", about: "braid ribbon patterns into Twinkle's mane", make: rng => new UnicornSpa(rng)},
-  {key: "bake", title: "Berry Bake-Off", about: "measure strawberries for Poppy's recipes", make: rng => new BerryBakeOff(rng)},
-  {key: "dance", title: "Dance Party", about: "remember the dance moves while the music plays", make: rng => new DanceParty(rng), music: true},
-  {key: "stickers", title: "Sticker Pairs", about: "a matching memory game", make: rng => new StickerPairs(rng)},
-  {key: "tea", title: "Tea Party Planner", about: "seat the guests using clues", make: rng => new TeaParty(rng)}
+  {key: "dressup", title: "Dress-Up Studio", about: "choose a party look with Stella", make: (rng, level) => new DressUp(rng)},
+  {key: "spa", title: "Unicorn Spa", about: "braid ribbon patterns into Twinkle's mane", make: (rng, level) => new UnicornSpa(rng, level)},
+  {key: "bake", title: "Berry Bake-Off", about: "measure strawberries for Poppy's recipes", make: (rng, level) => new BerryBakeOff(rng, level)},
+  {key: "dance", title: "Dance Party", about: "remember the dance moves while the music plays", make: (rng, level) => new DanceParty(rng, level), music: true},
+  {key: "stickers", title: "Sticker Pairs", about: "a matching memory game", make: (rng, level) => new StickerPairs(rng, level)},
+  {key: "tea", title: "Tea Party Planner", about: "seat the guests using clues", make: (rng, level) => new TeaParty(rng, level)}
 ];
 
 // Every story activity, also playable from the Fun Corner.
 function storyActivityKey(chapterIndex, activityIndex) { return `${CHAPTERS[chapterIndex].id}-${CHAPTERS[chapterIndex].activities[activityIndex].kind}`; }
-function makeStoryActivity(chapterIndex, activityIndex, rng) {
+function makeStoryActivity(chapterIndex, activityIndex, rng, level) {
   const a = CHAPTERS[chapterIndex].activities[activityIndex];
-  if (a.kind === "trivia") return new Trivia(rng, a.bank, a.title);
-  if (a.kind === "maze") return new Maze(rng, a.theme, a.title);
-  return new Team(rng, a.id);
+  if (a.kind === "trivia") return new Trivia(rng, a.bank, a.title, level);
+  if (a.kind === "maze") return new Maze(rng, a.theme, a.title, level);
+  return new Team(rng, a.id, level);
 }
 
 if (typeof module !== "undefined") module.exports = {Rng, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, FUN_GAMES, TEAM, makeStoryActivity, storyActivityKey};

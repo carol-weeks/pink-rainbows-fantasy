@@ -63,6 +63,7 @@ class Game {
     } catch (e) { /* broken save: start fresh */ }
     this.player = null;
     this.tries = 0;
+    this.level = "explorer";
     this.resetStory();
     this.best = {}; this.closet = [];
     this.title();
@@ -80,6 +81,7 @@ class Game {
     p.progress = JSON.parse(JSON.stringify(this.progress));
     p.best = Object.assign({}, this.best);
     p.closet = this.closet.slice(0, 20);
+    p.level = this.level;
     p.updated = new Date().toISOString().slice(0, 19);
     this.writeAll();
   }
@@ -104,16 +106,28 @@ class Game {
     const choices = [];
     if (this.hasStory() && !this.progress.finished) choices.push(["Continue my story", () => this.hub()]);
     choices.push([this.hasStory() ? "Start a new story" : "Begin the adventure", () => { this.resetStory(); this.storyIntro(); }]);
+    const lv = LEVELS[this.level];
+    choices.push([`Level: ${lv.name}, ${lv.ages}. Change level`, () => this.levelMenu()]);
     choices.push(["Fun Corner", () => this.funCorner()], ["Song Room", () => this.songRoom()],
       [this.player ? `Player: ${this.player}. Switch player or sign out` : "Sign in and save progress", () => this.account()],
       ["My scores", () => this.myScores()], ["Help", () => this.helpContents()]);
     return this.show(`${STORY.title}. ${who}`,
-      "Welcome to Pink Rainbows Fantasy! Pink fluffy unicorns, cuddly bear cubs, a strawberry baker and a fashion designer doll need your help to bring back the rainbow. Choose Begin the adventure to start the story, or visit the Fun Corner for dress-up, dancing and more. Press F1 for help with keys.",
+      "Welcome to Pink Rainbows Fantasy! Pink fluffy unicorns, cuddly bear cubs, a strawberry baker and a fashion designer doll need your help to bring back the rainbow. It is for ages 4 and up, and grown-ups too: choose your level. Then choose Begin the adventure to start the story, or visit the Fun Corner for dress-up, dancing and more. Press F1 for help with keys.",
       choices, {music: null});
+  }
+  levelMenu() {
+    const choices = Object.entries(LEVELS).map(([id, lv]) => [`${lv.name}, ${lv.ages}${id === this.level ? " (chosen)" : ""}`, () => {
+      this.level = id;
+      this.show(`Level: ${lv.name}.`, `You chose ${lv.name}, for ${lv.ages}: ${lv.about} Every activity now uses this level. You can change it at any time.`,
+        [["Back to the start", () => this.title()]], {sound: "sparkle"});
+    }]);
+    choices.push(["Back to the start", () => this.title()]);
+    return this.show("Choose a level.", "Choose the level that fits the player. Each player keeps their own level.\n" +
+      Object.values(LEVELS).map(lv => `${lv.name}, ${lv.ages}: ${lv.about}`).join("\n"), choices);
   }
   storyIntro() {
     this.progress.started = true;
-    return this.show("The story begins.", STORY.intro, [["Set off for Cloud Meadow", () => this.hub()], ["Back to the start", () => this.title()]], {sound: "sparkle"});
+    return this.show("The story begins.", this.level === "little" ? STORY.shortIntro : STORY.intro, [["Set off for Cloud Meadow", () => this.hub()], ["Back to the start", () => this.title()]], {sound: "sparkle"});
   }
   gemsText() {
     return this.progress.gems.length ? `Heart Gems: ${this.progress.gems.join(", ")}. ` : "No Heart Gems yet. ";
@@ -127,11 +141,11 @@ class Game {
     const choices = ch.activities.map((a, k) => {
       const key = storyActivityKey(ci, k);
       const label = done.includes(k) ? `${a.title} (done, best ${this.starsText(this.best[key] || 0)})` : a.title;
-      return [label, () => this.startActivity(makeStoryActivity(ci, k, this.rng), {story: true, chapter: ci, index: k, key})];
+      return [label, () => this.startActivity(makeStoryActivity(ci, k, this.rng, this.level), {story: true, chapter: ci, index: k, key})];
     });
     choices.push(["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
     const left = ch.activities.length - done.length;
-    const text = (first ? ch.intro + "\n\n" : `You are in ${ch.land}. `) +
+    const text = (first ? (this.level === "little" ? ch.short : ch.intro) + "\n\n" : `You are in ${ch.land}. `) +
       `To win the ${cap(ch.gem)} Heart Gem, finish all three activities. ${left === 3 ? "None are done yet." : `${left} still to do.`}`;
     return this.show(`Land ${ci + 1} of 5: ${ch.land}. ${this.gemsText()}`, text, choices, {sound: first ? "chime" : undefined, music: null});
   }
@@ -181,8 +195,8 @@ class Game {
         if (done.length === ch.activities.length && !this.progress.gems.includes(ch.gem) && this.progress.chapter === this.info.chapter) {
           choices.push([`Claim the ${cap(ch.gem)} Heart Gem`, () => this.winGem(this.info.chapter)]);
         } else choices.push([`Back to ${ch.land}`, () => this.hub()]);
-      } else choices.push(["Try again", () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng), this.info)], [`Back to ${ch.land}`, () => this.hub()]);
-      if (act.passed) choices.push(["Play it again", () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng), Object.assign({}, this.info))]);
+      } else choices.push(["Try again", () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng, this.level), this.info)], [`Back to ${ch.land}`, () => this.hub()]);
+      if (act.passed) choices.push(["Play it again", () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng, this.level), Object.assign({}, this.info))]);
     } else {
       if (act instanceof DressUp) {
         const look = `${cap(act.themeName)}: ${act.description}`;
@@ -213,14 +227,14 @@ class Game {
   }
   startFun(i) {
     const g = FUN_GAMES[i];
-    return this.startActivity(g.make(this.rng), {fun: i, key: "fun-" + g.key, music: Boolean(g.music)});
+    return this.startActivity(g.make(this.rng, this.level), {fun: i, key: "fun-" + g.key, music: Boolean(g.music)});
   }
   replayList() {
     const choices = [];
     CHAPTERS.forEach((ch, ci) => ch.activities.forEach((a, k) => {
       const key = storyActivityKey(ci, k);
       choices.push([`${ch.land}: ${a.title}. Best: ${this.starsText(this.best[key] || 0)}`,
-        () => this.startActivity(makeStoryActivity(ci, k, this.rng), {key, again: () => makeStoryActivity(ci, k, this.rng)})]);
+        () => this.startActivity(makeStoryActivity(ci, k, this.rng, this.level), {key, again: () => makeStoryActivity(ci, k, this.rng, this.level)})]);
     }));
     choices.push(["Back to the Fun Corner", () => this.funCorner()]);
     return this.show("Replay a story activity.", "Play any trivia, maze or teamwork challenge from the story again, for practice or more stars. Replays do not change your story.", choices);
@@ -236,7 +250,7 @@ class Game {
     const choices = SONGS.map(s => [`Play ${s.title}`, () => this.playSong(s)]);
     const mine = this.host.userSongs ? this.host.userSongs() : [];
     mine.forEach((name, i) => choices.push([`Play my song: ${name}`, () => this.show(`Playing your song: ${name}.`, `Now playing ${name}. Choose Stop the music when you are done.`,
-      [["Stop the music", () => this.songRoom()], ["Dance Party with this song", () => this.startActivity(new DanceParty(this.rng), {fun: 3, key: "fun-dance"})], ["Back to the Song Room", () => this.songRoom()]], {music: {user: i}})]));
+      [["Stop the music", () => this.songRoom()], ["Dance Party with this song", () => this.startActivity(new DanceParty(this.rng, this.level), {fun: 3, key: "fun-dance"})], ["Back to the Song Room", () => this.songRoom()]], {music: {user: i}})]));
     if (this.host.canPickSongs) choices.push(["Add my own song", () => this.show("Add my own song.", "Choose a music file from your device. It is played only for you and is not shared.", [["Back to the Song Room", () => this.songRoom()]], {request: "pickSong"})]);
     choices.push(["Back to the start", () => this.title()]);
     const where = this.host.userSongPlace ? ` ${this.host.userSongPlace}` : "";
@@ -244,7 +258,7 @@ class Game {
   }
   playSong(s) {
     return this.show(`Playing ${s.title}.`, `${s.title}.\n\n` + s.words.join("\n"),
-      [["Stop the music", () => this.songRoom()], ["Dance Party with this song", () => this.startActivity(new DanceParty(this.rng), {fun: 3, key: "fun-dance"})], ["Back to the Song Room", () => this.songRoom()]],
+      [["Stop the music", () => this.songRoom()], ["Dance Party with this song", () => this.startActivity(new DanceParty(this.rng, this.level), {fun: 3, key: "fun-dance"})], ["Back to the Song Room", () => this.songRoom()]],
       {music: s.tune});
   }
 
@@ -295,6 +309,7 @@ class Game {
   finishSignIn(name, isNew) {
     const p = this.data.players[name];
     this.player = name; this.data.last = name;
+    if (p.level && LEVELS[p.level]) this.level = p.level;
     let note;
     if (p.progress && p.progress.started) { this.progress = p.progress; note = "Your saved story is loaded."; }
     else note = this.hasStory() ? "The story you were playing will now be saved for you." : "";
@@ -304,13 +319,15 @@ class Game {
     const choices = [];
     if (this.hasStory() && !this.progress.finished) choices.push(["Continue my story", () => this.hub()]);
     else choices.push(["Begin the adventure", () => { this.resetStory(); this.storyIntro(); }]);
-    choices.push(["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
+    choices.push([`Level: ${LEVELS[this.level].name}, ${LEVELS[this.level].ages}. Change level`, () => this.levelMenu()],
+      ["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
     return this.show(`Signed in as ${name}.`, `${isNew ? `Welcome, ${name}! Your player is ready.` : `Welcome back, ${name}!`} ${note} ${this.gemsText()}Stars: ${this.totalStars()}.`,
       choices, {sound: "chime"});
   }
   signOut() {
     this.save();
     this.player = null; this.best = {}; this.closet = [];
+    this.level = "explorer";
     this.resetStory();
   }
 

@@ -175,3 +175,108 @@ var MANUAL = [
   ["The Fun Corner", "The Fun Corner has activities you can play any time: the Dress-Up Studio, the Unicorn Spa, the Berry Bake-Off, the Dance Party, Sticker Pairs, the Tea Party Planner, the Song Room, and every trivia, maze and teamwork challenge from the story. In the Dress-Up Studio, pick an outfit, shoes, hairstyle and accessory for a party theme; outfits that suit the theme and colors that match earn more stars, and you can save your favorite looks in your closet."],
   ["Stars and My scores", "Most activities give one to three stars. Your best result in each activity is saved when you are signed in. Choose My scores to hear all your best stars, your Heart Gems and your saved outfits."]
 ];
+
+// ---------- Levels: ages 4 and up, and grown-ups ----------
+var LEVELS = {
+  little: {name: "Little Star", ages: "ages 4 to 6", about: "two choices per question, short story text, small mazes and gentle puzzles. A grown-up can read along."},
+  explorer: {name: "Explorer", ages: "ages 7 to 12", about: "the full story, three choices per question, and medium mazes and puzzles."},
+  grownup: {name: "Grown-up Challenge", ages: "teens and adults", about: "real science, nature and fashion history trivia, big mazes, long dances and tricky logic puzzles."}
+};
+
+// Short story text for Little Star players.
+STORY.shortIntro = "The Rainbow Bridge lost its colors in a storm! Five Heart Gems can bring them back. Let's find them with our friends: the pink fluffy unicorns, the bear cubs, Poppy the baker and Stella the designer.";
+CHAPTERS[0].short = "Up on the clouds live the pink fluffy unicorns. Princess Puffcloud and baby Twinkle need your help to find the Pink Heart Gem.";
+CHAPTERS[1].short = "In the forest live the bear cubs: Hugsley, Giggles, Bramble and Dreamy. Let's help them build a bridge and find the Green Heart Gem.";
+CHAPTERS[2].short = "Poppy the baker and Pudding the hedgehog lost their berries. Let's pick berries, bake a cake and find the Red Heart Gem.";
+CHAPTERS[3].short = "Stella the designer is getting ready for a big fashion show. Let's help backstage and find the Violet Heart Gem.";
+CHAPTERS[4].short = "Grumble Cloud is sad and grey, and he has the last gem. Let's be kind to him and find the Gold Heart Gem.";
+
+// Little Star questions: two choices, simple words.
+var TRIVIA_LITTLE = {
+  cloud: [
+    ["What color is Princess Puffcloud?", ["Pink", "Green"], 0, "Princess Puffcloud is pink and fluffy."],
+    ["How many horns does a unicorn have?", ["One", "Three"], 0, "A unicorn has one horn."],
+    ["The sun shines after the rain. What can you see in the sky?", ["A rainbow", "A shoe"], 0, "Sun and rain make a rainbow."],
+    ["What sound does a horse make?", ["Neigh", "Moo"], 0, "Horses say neigh. Cows say moo."],
+    ["Which one can fly in the sky?", ["A bird", "A fish"], 0, "Birds fly. Fish swim."],
+    ["What is a baby horse called?", ["A foal", "A puppy"], 0, "A baby horse is a foal, like Twinkle."]
+  ],
+  forest: [
+    ["Your friend is sad. What can you do?", ["Give a hug", "Laugh at them"], 0, "A hug helps a sad friend feel better."],
+    ["What do bears love to eat?", ["Honey", "Shoes"], 0, "Bears love honey."],
+    ["Someone helps you. What do you say?", ["Thank you", "Go away"], 0, "We say thank you."],
+    ["Sharing your toys is...", ["Kind", "Mean"], 0, "Sharing is kind."],
+    ["Where do bears live?", ["In the forest", "In a teacup"], 0, "Bears live in the forest."],
+    ["Which face shows happy?", ["A smile", "A frown"], 0, "A smile means happy."]
+  ],
+  berry: [
+    ["What color is a strawberry?", ["Red", "Blue"], 0, "Strawberries are red."],
+    ["Where do we bake a cake?", ["In the oven", "In the bathtub"], 0, "Cakes bake in the oven."],
+    ["Before we eat, we wash our...", ["Hands", "Shoes"], 0, "We wash our hands before we eat."],
+    ["Which one is a fruit?", ["An apple", "A rock"], 0, "An apple is a fruit."],
+    ["The oven is hot. Should you touch it?", ["No, ask a grown-up", "Yes"], 0, "Never touch a hot oven. Ask a grown-up."],
+    ["Poppy has one, two, three strawberries. How many?", ["Three", "Five"], 0, "One, two, three. Three strawberries!"]
+  ],
+  city: [
+    ["What do you wear on your feet?", ["Shoes", "A hat"], 0, "Shoes go on your feet."],
+    ["Which one is a color?", ["Purple", "Spoon"], 0, "Purple is a color."],
+    ["Where does a crown go?", ["On your head", "On your foot"], 0, "A crown goes on your head."],
+    ["What do you use to brush your hair?", ["A hairbrush", "A fork"], 0, "We brush hair with a hairbrush."],
+    ["What do you see in a mirror?", ["Yourself", "A cat"], 0, "A mirror shows you yourself."],
+    ["Which one is something you wear?", ["A dress", "A carrot"], 0, "A dress is something you wear."]
+  ],
+  bridge: [
+    ["How many Heart Gems do we need?", ["Five", "One hundred"], 0, "We need five Heart Gems."],
+    ["Who is the pink unicorn?", ["Princess Puffcloud", "Pudding"], 0, "Princess Puffcloud is the pink unicorn."],
+    ["What does Grumble Cloud want?", ["Friends to play with", "More rain"], 0, "Grumble Cloud wants friends."],
+    ["What animal is Pudding?", ["A hedgehog", "A dragon"], 0, "Pudding is a little hedgehog."],
+    ["What is Hugsley good at?", ["Hugs", "Haircuts"], 0, "Hugsley gives the best hugs."],
+    ["A rainbow has many...", ["Colors", "Wheels"], 0, "A rainbow has many colors."]
+  ]
+};
+
+// Grown-up Challenge questions: real facts, four choices.
+var TRIVIA_GROWNUP = {
+  cloud: [
+    ["Seen from above, for example from an airplane, what shape can a rainbow be?", ["A full circle", "A square", "A straight line", "A spiral"], 0, "The ground usually hides the bottom half, but from above a rainbow can be a full circle."],
+    ["About how many degrees from the point directly opposite the sun does the main rainbow appear?", ["42", "10", "90", "180"], 0, "The main bow sits about 42 degrees from the antisolar point."],
+    ["In a double rainbow, how are the colors of the second, fainter bow arranged?", ["In reverse order", "In the same order", "All white", "All red"], 0, "An extra reflection inside the drops flips the order in the secondary bow."],
+    ["Which country has the unicorn as its national animal?", ["Scotland", "France", "Japan", "Brazil"], 0, "The unicorn is Scotland's national animal."],
+    ["What is a bow that forms in fog, with tiny water droplets, usually like?", ["Almost white", "Bright purple", "Black", "Square"], 0, "Tiny fog droplets blur the colors, making a pale fogbow."],
+    ["Which scientist first named seven colors in the rainbow?", ["Isaac Newton", "Charles Darwin", "Marie Curie", "Galileo Galilei"], 0, "Newton chose seven colors, adding orange and indigo."]
+  ],
+  forest: [
+    ["What is empathy?", ["Understanding and sharing another person's feelings", "Feeling sorry for yourself", "Agreeing with everyone", "Never showing feelings"], 0, "Empathy means understanding and sharing someone else's feelings."],
+    ["Which hormone is often nicknamed the cuddle hormone?", ["Oxytocin", "Adrenaline", "Insulin", "Melatonin"], 0, "Oxytocin is linked to bonding and hugs."],
+    ["What color is a polar bear's skin under its fur?", ["Black", "White", "Pink", "Yellow"], 0, "Polar bears have black skin under see-through fur."],
+    ["How many species of bear live in the world today?", ["Eight", "Three", "Fifteen", "Twenty-two"], 0, "There are eight bear species."],
+    ["What makes up almost all of a giant panda's diet?", ["Bamboo", "Fish", "Honey", "Berries"], 0, "Bamboo makes up about 99 percent of what pandas eat."],
+    ["In active listening, what is a good thing to do?", ["Repeat back what you heard in your own words", "Plan your answer while they talk", "Look at your phone", "Change the subject"], 0, "Reflecting back shows you really heard them."]
+  ],
+  berry: [
+    ["Botanically speaking, which of these is a true berry?", ["Banana", "Strawberry", "Raspberry", "Blackberry"], 0, "Botanically a banana is a berry, while a strawberry is not."],
+    ["Which country grows the most strawberries in the world?", ["China", "France", "Canada", "Egypt"], 0, "China is by far the largest strawberry grower."],
+    ["About how many seeds does an average strawberry have on its outside?", ["About 200", "About 20", "About 2,000", "Exactly 50"], 0, "A strawberry carries around 200 seeds."],
+    ["Baking soda needs which of these to make a cake rise?", ["An acid, such as buttermilk", "Extra salt", "Cold water only", "Nothing at all"], 0, "Baking soda reacts with an acid to make bubbles of gas."],
+    ["Which reaction gives bread crusts and cookies their brown color and toasty flavor?", ["The Maillard reaction", "Photosynthesis", "Rusting", "Fermentation only"], 0, "The Maillard reaction between sugars and proteins browns baked food."],
+    ["Most baking flour is ground from which grain?", ["Wheat", "Rice", "Corn", "Oats"], 0, "Wheat flour is the most common baking flour."]
+  ],
+  city: [
+    ["On a traditional painter's color wheel, what is the complementary color of purple?", ["Yellow", "Blue", "Red", "Pink"], 0, "Purple and yellow sit opposite each other."],
+    ["Silk is made by the caterpillars of which insect?", ["A moth", "A butterfly", "A bee", "A beetle"], 0, "Silkworms are the caterpillars of the silk moth."],
+    ["Which designer made the little black dress famous in 1926?", ["Coco Chanel", "Christian Dior", "Coco Glitterpin", "Levi Strauss"], 0, "Coco Chanel's little black dress appeared in 1926."],
+    ["The word denim comes from serge de Nîmes. Which country is Nîmes in?", ["France", "Italy", "Spain", "Belgium"], 0, "Nîmes is a city in southern France."],
+    ["What does the French phrase haute couture mean?", ["High sewing", "Hot clothes", "Tall hats", "Fast fashion"], 0, "Haute couture means high sewing, or high dressmaking."],
+    ["What are the three primary colors in traditional painting?", ["Red, yellow and blue", "Red, green and blue", "Pink, purple and white", "Black, white and grey"], 0, "Painters traditionally mix everything from red, yellow and blue."]
+  ],
+  bridge: [
+    ["When light splits into colors in a raindrop, what is this spreading of colors called?", ["Dispersion", "Evaporation", "Erosion", "Magnetism"], 0, "Different colors bend by different amounts: dispersion."],
+    ["Which color sits between blue and violet in Newton's rainbow?", ["Indigo", "Teal", "Magenta", "Turquoise"], 0, "Indigo sits between blue and violet."],
+    ["Why did Grumble Cloud take the colors?", ["Nobody ever invited him to play", "He wanted to sell them", "He was lost", "He liked grey best"], 0, "He felt left out, and kindness fixed it."],
+    ["Which land's teamwork challenge was building a bridge over Wobbly Creek?", ["Cuddle Cub Forest", "Cloud Meadow", "Berry Patch Village", "Starlight Fashion City"], 0, "The cubs built the Hug Bridge in Cuddle Cub Forest."],
+    ["About how fast does light travel?", ["About 300,000 kilometers per second", "About 300 kilometers per hour", "About the speed of sound", "About 3 kilometers per second"], 0, "Light travels nearly 300,000 kilometers every second."],
+    ["Which gas makes up most of the air we breathe?", ["Nitrogen", "Oxygen", "Carbon dioxide", "Helium"], 0, "About 78 percent of air is nitrogen."]
+  ]
+};
+
+MANUAL.splice(1, 0, ["Ages and levels", "Pink Rainbows Fantasy is for ages 4 and up, and for grown-ups too. Choose a level on the opening screen. Little Star, for ages 4 to 6, uses short story text, two choices per question, small mazes and gentle puzzles; a grown-up can read along. Explorer, for ages 7 to 12, is the full story with three choices. Grown-up Challenge, for teens and adults, has real science, nature and fashion history trivia with four choices, big mazes, long dances, more stickers, harder recipes and four-guest seating puzzles. Each player keeps their own level, so a whole family can play, each at the right challenge. You can change level at any time."]);

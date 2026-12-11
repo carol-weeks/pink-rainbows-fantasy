@@ -8,7 +8,7 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("PRF_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const readText = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);

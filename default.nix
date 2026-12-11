@@ -3,7 +3,7 @@
 { pkgs ? import <nixpkgs> { } }:
 pkgs.stdenv.mkDerivation {
   pname = "pink-rainbows-fantasy";
-  version = "1.0.0";
+  version = "1.1.0";
   src = builtins.path {
     path = ./.;
     name = "pink-rainbows-fantasy-src";

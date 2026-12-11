@@ -12,6 +12,14 @@ The Rainbow Bridge has lost its colors! Travel through five lands to win five He
 
 Every character, story, question, sound and song in this game is original.
 
+## For ages 4 and up, and grown-ups too
+
+Choose a level on the opening screen. Each player keeps their own level, so a whole family can play together.
+
+- **Little Star, ages 4 to 6:** short story text, two choices per question, 3 by 3 mazes, short dances, 3 sticker pairs, simple recipes, two-guest tea tables, and teamwork with two choices. A grown-up can read along.
+- **Explorer, ages 7 to 12:** the full story, three choices per question, and medium mazes and puzzles.
+- **Grown-up Challenge, teens and adults:** real science, nature and fashion history trivia with four choices (rainbow optics, bears, botany, baking chemistry, fashion history), 7 by 7 mazes, long dances, 6 sticker pairs, tricky recipes and four-guest seating puzzles.
+
 ## What you can do
 
 - **Story:** each land has trivia, a maze that is new every time, and a teamwork challenge.
@@ -19,7 +27,7 @@ Every character, story, question, sound and song in this game is original.
 - **Song Room:** three songs written for this game, Cloud Pony Parade, Jelly Bear Bounce and Runway Starshine, with their words on screen. You can also play your own music files, such as songs you have bought: on Linux, put them in `~/Music/Pink Rainbows Fantasy`; on Windows and Android, choose "Add my own song".
 - **Sign in and save progress:** players, an optional password, automatic saving, and Continue my story.
 - **My scores:** your best stars in every activity, your Heart Gems and your closet.
-- **Help:** nine help pages inside the app (F1).
+- **Help:** ten help pages inside the app (F1), including one about ages and levels.
 
 ## Accessibility
 

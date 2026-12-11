@@ -5,7 +5,7 @@ const www = path.join(__dirname, "..", "www");
 const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, unescape, encodeURIComponent};
 vm.createContext(ctx);
 vm.runInContext(["content.js", "activities.js", "engine.js"].map(f => fs.readFileSync(path.join(www, f), "utf8").replace(/if \(typeof module[^\n]*\n/g, "\n")).join("\n;\n") +
-  "\n;this.API = {Game, Rng, FUN_GAMES, CHAPTERS, TRIVIA, TEAM, SONGS, MANUAL, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, sha256hex};", ctx);
+  "\n;this.API = {LEVELS, TRIVIA_LITTLE, TRIVIA_GROWNUP, Game, Rng, FUN_GAMES, CHAPTERS, TRIVIA, TEAM, SONGS, MANUAL, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, sha256hex};", ctx);
 const A = ctx.API;
 let fails = 0;
 const check = (c, m) => { if (!c) { fails++; if (fails < 15) console.log("FAIL:", m); } };
@@ -41,20 +41,33 @@ function perfect(act) {
   if (act instanceof A.DanceParty) return act.showing ? 0 : act.moves.indexOf(act.seq[act.pos]);
   if (act instanceof A.UnicornSpa) return act.opts.indexOf(act.answer);
   if (act instanceof A.StickerPairs) { const h = act.hidden(); return act.first === null ? 0 : h.indexOf(h.find(k => act.cards[k] === act.cards[act.first])); }
-  if (act instanceof A.TeaParty) { const free = [0, 1, 2].filter(s => !Object.values(act.taken).includes(s)); return free.indexOf(act.answer[act.order[act.k]]); }
+  if (act instanceof A.TeaParty) return act.free().indexOf(act.answer[act.order[act.k]]);
   if (act instanceof A.DressUp) return act.offers[act.slot].findIndex(it => it[1].includes(act.themeId)) >= 0 ? act.offers[act.slot].findIndex(it => it[1].includes(act.themeId)) : 0;
   if (act instanceof A.BerryBakeOff) {
     const can = (amount, n) => amount === 0 ? n >= 0 : n > 0 && act.scoops.some(s => s <= amount && can(amount - s, n - 1));
-    const i = act.scoops.findIndex(s => s <= act.target - act.level && can(act.target - act.level - s, act.best - act.used - 1));
+    const i = act.scoops.findIndex(s => s <= act.target - act.bowl && can(act.target - act.bowl - s, act.best - act.used - 1));
     return i < 0 ? 0 : i;
   }
   return 0;
 }
 
 // Every activity finishes with random play, and perfect play wins.
+// Level content checks.
+for (const [name, banks, n] of [["little", A.TRIVIA_LITTLE, 2], ["grownup", A.TRIVIA_GROWNUP, 4]])
+  for (const [bank, qs] of Object.entries(banks)) check(qs.length >= 5 && qs.every(q => q[1].length === n && new Set(q[1]).size === n && q[2] === 0), `${name} trivia ${bank}`);
+check(A.CHAPTERS.every(c => c.short), "short chapter text for Little Stars");
+for (const level of ["little", "explorer", "grownup"]) {
+  check(new A.Maze(new A.Rng(1), "cloud", "", level).size === {little: 3, explorer: 4, grownup: 7}[level], "maze size " + level);
+  check(new A.Trivia(new A.Rng(1), "city", "", level).options().length === {little: 2, explorer: 3, grownup: 4}[level], "trivia choices " + level);
+  check(new A.Team(new A.Rng(1), "bridge", level).options().length === (level === "little" ? 2 : 3), "team choices " + level);
+  check(new A.StickerPairs(new A.Rng(1), level).cards.length === {little: 6, explorer: 8, grownup: 12}[level], "stickers " + level);
+  check(new A.TeaParty(new A.Rng(1), level).seats.length === {little: 2, explorer: 3, grownup: 4}[level], "tea seats " + level);
+}
 for (let seed = 0; seed < 150; seed++) {
   const r = new A.Rng(seed * 31 + 7);
-  const makers = [rng => new A.Trivia(rng, "cloud"), rng => new A.Maze(rng, "berry"), ...Object.keys(A.TEAM).map(id => rng => new A.Team(rng, id)), ...A.FUN_GAMES.map(g => g.make)];
+  const level = ["little", "explorer", "grownup"][seed % 3];
+  const makers = [rng => new A.Trivia(rng, "cloud", "", level), rng => new A.Maze(rng, "berry", "", level), ...Object.keys(A.TEAM).map(id => rng => new A.Team(rng, id, level)),
+    ...A.FUN_GAMES.map(g => rng => g.make(rng, level))];
   for (const make of makers) {
     const act = make(new A.Rng(seed));
     let n = 0;
@@ -68,7 +81,7 @@ for (let seed = 0; seed < 150; seed++) {
     const best = make(new A.Rng(seed));
     n = 0;
     while (!best.done && n++ < 500) best.choose(perfect(best));
-    check(best.stars() === 3 || best instanceof A.DressUp && best.stars() >= 2, `${best.title} perfect play got ${best.stars()} stars`);
+    check(best.stars() === 3 || best instanceof A.DressUp && best.stars() >= 2, `${best.title} (${level}) perfect play got ${best.stars()} stars`);
   }
 }
 
@@ -89,7 +102,18 @@ try {
   g.choose(0, ["Lily", "pony1", "pony1"]);
   check(g.player === "Lily", "player made");
   check(!store.text.includes("pony1"), "password stored in the clear");
+  pick("Change level"); pick("Grown-up Challenge"); pick("Back to the start");
+  check(g.level === "grownup" && g.scene.choices.some(c => c.includes("Grown-up Challenge")), "level chosen");
+  pick("Change level"); pick("Little Star"); pick("Back to the start");
   pick("Begin the adventure");
+  check(g.scene.text === A.CHAPTERS.length && false || g.scene.text.startsWith("The Rainbow Bridge lost its colors"), "short intro for Little Stars");
+  pick("Set off for Cloud Meadow");
+  check(g.scene.text.startsWith("Up on the clouds"), "short land text");
+  pick("Unicorn and Rainbow Trivia");
+  check(g.act.options().length === 2, "little trivia has two choices");
+  pick("Leave this activity"); pick("Back to the start");
+  pick("Change level"); pick("Explorer"); pick("Back to the start");
+  pick("Start a new story");
   check(g.scene.text.startsWith("Welcome to the Rainbow Hearts Kingdom"), "story intro");
   pick("Set off for Cloud Meadow");
   for (let ci = 0; ci < 5; ci++) {
@@ -130,6 +154,7 @@ try {
   check(g.scene.text.includes("not right"), "wrong password refused");
   g.choose(0, ["pony1"]);
   check(g.player === "Lily" && g.progress.finished && g.closet.length === 1 && g.totalStars() > 30, "saved game loaded");
+  check(g.level === "explorer", "level saved with the player");
   // A half-finished story continues in the same land.
   pick("Back to the start"); pick("Start a new story"); pick("Set off");
   pick("Unicorn and Rainbow Trivia"); while (!g.act.done) g.choose(perfect(g.act)); pick("Back to");

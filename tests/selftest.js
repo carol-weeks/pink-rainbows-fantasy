@@ -22,7 +22,12 @@
     app.entries[0].set_text("Mia"); app.entries[1].set_text("star1"); app.entries[2].set_text("star1");
     app.entries[0].activate();
     check(app.game.player === "Mia", "player made");
-    pick("Begin the adventure"); pick("Set off for Cloud Meadow");
+    pick("Change level"); pick("Little Star"); pick("Back to the start");
+    check(labels().some(l => l.includes("Little Star")), "little star level chosen");
+    pick("Begin the adventure");
+    check(app.story.get_text().startsWith("The Rainbow Bridge lost its colors"), "short intro");
+    pick("Back to the start"); pick("Change level"); pick("Explorer"); pick("Back to the start");
+    pick("Start a new story"); pick("Set off for Cloud Meadow");
     check(app.status.get_text().includes("Cloud Meadow"), "first land");
     pick("Unicorn and Rainbow Trivia");
     while (!app.game.act.done) app.buttons[perfect(app.game.act)].clicked();

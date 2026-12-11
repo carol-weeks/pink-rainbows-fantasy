@@ -1,0 +1,24 @@
+:root { --ink: #2b1236; --paper: #fff7fb; --pink: #e0479e; --plum: #7a2e8c; --focus: #0050c8; font-family: system-ui, "Atkinson Hyperlegible", sans-serif; font-size: 1.2rem; }
+* { box-sizing: border-box; }
+body { margin: 0; background: linear-gradient(180deg, #ffe3f1, #f1e6ff 60%, #e3f4ff); color: var(--ink); min-height: 100vh; }
+body.big { font-size: 1.5rem; }
+.game { max-width: 52rem; margin: 0 auto; padding: 1rem; }
+h1 { color: var(--plum); margin: .2rem 0; font-size: 2rem; }
+.rainbow { display: flex; gap: .3rem; margin: .4rem 0; }
+.rainbow span { flex: 1; height: .8rem; border-radius: 1rem; background: #ccc; }
+.rainbow span.on.pink { background: #ff6fb5; } .rainbow span.on.green { background: #4cc46a; } .rainbow span.on.red { background: #ef4b4b; }
+.rainbow span.on.violet { background: #9b59d0; } .rainbow span.on.gold { background: #f2b01e; }
+#status { font-weight: 700; }
+.scene { background: var(--paper); border: 3px solid var(--pink); border-radius: 1rem; padding: 1rem; }
+#story { white-space: pre-line; line-height: 1.5; margin: 0; }
+#choices { display: grid; gap: .5rem; margin: 1rem 0; }
+#choices label { font-weight: 700; margin-top: .4rem; }
+#choices input { min-height: 3rem; font: inherit; padding: .4rem .6rem; border: 2px solid var(--plum); border-radius: .5rem; }
+button { min-height: 3rem; padding: .6rem 1rem; font: inherit; text-align: left; color: var(--ink); background: #fff; border: 3px solid var(--plum); border-radius: .8rem; cursor: pointer; }
+button:hover { background: #fbe3f3; }
+button:focus-visible, #story:focus-visible, input:focus-visible, summary:focus-visible { outline: 4px solid var(--focus); outline-offset: 3px; }
+.settings { margin: 1rem 0; } .settings label { display: block; margin: .4rem 0; } .settings input[type=range] { width: 100%; }
+.utilities { display: flex; gap: .5rem; flex-wrap: wrap; }
+.help { font-size: .9rem; }
+@media (prefers-contrast: more) { body { background: #fff; } :root { --ink: #000; --plum: #3a0050; --pink: #8a0050; } }
+@media (prefers-color-scheme: dark) { body { background: #1d1024; color: #fbeefe; } :root { --ink: #fbeefe; --paper: #2a1733; } button { background: #2a1733; } h1 { color: #ffb3dc; } }

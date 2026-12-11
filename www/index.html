@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#7a2e8c">
+  <meta name="description" content="Pink Rainbows Fantasy: an accessible story game with unicorns, bear cubs, baking, dress-up, songs and mini games.">
+  <link rel="stylesheet" href="style.css">
+  <title>Pink Rainbows Fantasy</title>
+</head>
+<body>
+  <main class="game" aria-labelledby="game-title">
+    <header>
+      <h1 id="game-title">Pink Rainbows Fantasy</h1>
+      <div id="rainbow" class="rainbow" aria-hidden="true"></div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </header>
+    <section class="scene" aria-label="Story">
+      <p id="story" tabindex="0"></p>
+    </section>
+    <nav id="choices" aria-label="Choices"></nav>
+    <details class="settings">
+      <summary>Settings</summary>
+      <label><input id="sounds" type="checkbox" checked> Sound effects</label>
+      <label for="effects-volume">Sound effects volume</label>
+      <input id="effects-volume" type="range" min="0" max="100" value="70">
+      <label for="music-volume">Music volume</label>
+      <input id="music-volume" type="range" min="0" max="100" value="60">
+      <label><input id="voice" type="checkbox"> Game reads every new scene (for play without a screen reader)</label>
+      <label><input id="big" type="checkbox"> Extra large text</label>
+    </details>
+    <div class="utilities">
+      <button id="read-aloud" type="button">Read aloud</button>
+      <button id="stop" type="button">Stop voice and music</button>
+    </div>
+    <input id="song-file" type="file" accept="audio/*" hidden>
+    <p class="help">Tab moves between the story and the choices. Enter or Space chooses. Number keys pick a choice. F1 help, F2 story, Escape stops the voice and music.</p>
+  </main>
+  <script src="content.js"></script>
+  <script src="activities.js"></script>
+  <script src="engine.js"></script>
+  <script src="sounds.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

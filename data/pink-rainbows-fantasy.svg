@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Pink Rainbows Fantasy</title>
+  <rect width="128" height="128" rx="24" fill="#fff0f8"/>
+  <path d="M14 92a50 50 0 0 1 100 0" fill="none" stroke="#ff6fb5" stroke-width="10"/>
+  <path d="M24 92a40 40 0 0 1 80 0" fill="none" stroke="#f2b01e" stroke-width="10"/>
+  <path d="M34 92a30 30 0 0 1 60 0" fill="none" stroke="#4cc46a" stroke-width="10"/>
+  <path d="M44 92a20 20 0 0 1 40 0" fill="none" stroke="#9b59d0" stroke-width="10"/>
+  <path d="M64 116c-18-12-26-20-26-29a10 10 0 0 1 26-6a10 10 0 0 1 26 6c0 9-8 17-26 29z" fill="#e0479e"/>
+</svg>

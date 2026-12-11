@@ -1,0 +1,6 @@
+result
+build/
+mobile/android/build/
+*.keystore
+*.jks
+node_modules/

@@ -3,7 +3,7 @@
 { pkgs ? import <nixpkgs> { } }:
 pkgs.stdenv.mkDerivation {
   pname = "pink-rainbows-fantasy";
-  version = "1.1.0";
+  version = "1.2.0";
   src = builtins.path {
     path = ./.;
     name = "pink-rainbows-fantasy-src";
@@ -16,7 +16,7 @@ pkgs.stdenv.mkDerivation {
     runHook preInstall
     d=$out/share/pink-rainbows-fantasy
     mkdir -p $d/www $d/linux $out/bin
-    cp www/content.js www/activities.js www/engine.js www/sounds.js $d/www/
+    cp www/content.js www/fairytale.js www/activities.js www/engine.js www/sounds.js $d/www/
     cp linux/main.js $d/linux/
     cat > $out/bin/pink-rainbows-fantasy <<SH
     #!${pkgs.stdenv.shell}

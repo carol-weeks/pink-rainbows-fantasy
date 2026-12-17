@@ -25,9 +25,12 @@
     pick("Change level"); pick("Little Star"); pick("Back to the start");
     check(labels().some(l => l.includes("Little Star")), "little star level chosen");
     pick("Begin the adventure");
+    check(app.story.get_text().startsWith("Once upon a time"), "fairy tale page");
+    check(app.win.get_focus() === app.story, "story focus on the fairy tale");
+    pick("Skip the fairy tale");
     check(app.story.get_text().startsWith("The Rainbow Bridge lost its colors"), "short intro");
     pick("Back to the start"); pick("Change level"); pick("Explorer"); pick("Back to the start");
-    pick("Start a new story"); pick("Set off for Cloud Meadow");
+    pick("Start a new story"); pick("Skip the fairy tale"); pick("Set off for Cloud Meadow"); pick("Go on to Cloud Meadow");
     check(app.status.get_text().includes("Cloud Meadow"), "first land");
     pick("Unicorn and Rainbow Trivia");
     while (!app.game.act.done) app.buttons[perfect(app.game.act)].clicked();

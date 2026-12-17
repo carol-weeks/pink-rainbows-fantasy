@@ -21,7 +21,7 @@ const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, Prom
 ctx.window = ctx;
 vm.createContext(ctx);
 const www = path.join(__dirname, "..", "www");
-vm.runInContext(["content.js", "activities.js", "engine.js", "sounds.js", "app.js"].map(f => fs.readFileSync(path.join(www, f), "utf8").replace(/if \(typeof module[^\n]*\n/g, "\n")).join("\n;\n") +
+vm.runInContext(["content.js", "fairytale.js", "activities.js", "engine.js", "sounds.js", "app.js"].map(f => fs.readFileSync(path.join(www, f), "utf8").replace(/if \(typeof module[^\n]*\n/g, "\n")).join("\n;\n") +
   "\n;this.G = game; this.inputs = () => inputs;", ctx);
 const errors = [];
 const check = (c, m) => { if (!c) errors.push(m); };
@@ -36,7 +36,9 @@ try {
   ctx.inputs()[0].value = "Zoe";
   click("Make player");
   check(ctx.G.player === "Zoe" && store["pink-rainbows-players"].includes("Zoe"), "player saved");
-  click("Begin the adventure"); click("Set off");
+  click("Begin the adventure");
+  check(nodes["#story"].textContent.startsWith("Once upon a time"), "fairy tale page");
+  click("Skip the fairy tale"); click("Set off"); click("Go on to Cloud Meadow");
   click("Unicorn and Rainbow Trivia");
   while (!ctx.G.act.done) buttons()[ctx.G.act.questions[ctx.G.act.round][2]].click();
   check(nodes["#status"].textContent.includes("3 stars"), "trivia");

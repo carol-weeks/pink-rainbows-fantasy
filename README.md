@@ -12,6 +12,16 @@ The Rainbow Bridge has lost its colors! Travel through five lands to win five He
 
 Every character, story, question, sound and song in this game is original.
 
+## In the style of Thunder Ridge Heroes (version 1.3.0)
+
+Pink Rainbows Fantasy now plays, looks and works like Thunder Ridge Heroes, with its own story and characters:
+
+- It starts with Who is playing, and on Windows and Android it first asks whether you use a screen reader.
+- The story is one guided path: Grandmother Willowbelle's fairy tale, the opening, choosing your Heart Charm (Kindness, Courage or Imagination), then each land's story, its three activities one after another with a result screen after each, and a Chapter Complete screen with the Heart Gem. Ending pages close the story.
+- Every screen has a big title, a row of pictures and its own color, with large white rounded buttons and a button bar: Hear again (R), Menu (Escape), Help (F1) and Settings.
+- Read aloud reads the words and every numbered choice. F2 turns it on or off, F3 sound effects, F4 music. Settings has the level, read aloud, sound and music with volumes, a timer for the question games, large text and high contrast.
+- Stories saved before 1.3.0 carry on in the same land. The look is in `www/look.js`.
+
 ## For ages 4 and up, and grown-ups too
 
 Choose a level on the opening screen. Each player keeps their own level, so a whole family can play together.

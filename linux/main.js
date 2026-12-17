@@ -8,11 +8,11 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("PRF_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const readText = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
-const NS = (0, eval)(["content.js", "activities.js", "engine.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+const NS = (0, eval)(["content.js", "fairytale.js", "activities.js", "engine.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({Game, CHAPTERS, SOUND_NAMES, MUSIC_NAMES, makeSound, makeMusic, wavBytes})");
 
 const DATA_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), "pink-rainbows-fantasy"]);

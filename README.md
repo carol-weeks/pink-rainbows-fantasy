@@ -20,6 +20,10 @@ Choose a level on the opening screen. Each player keeps their own level, so a wh
 - **Explorer, ages 7 to 12:** the full story, three choices per question, and medium mazes and puzzles.
 - **Grown-up Challenge, teens and adults:** real science, nature and fashion history trivia with four choices (rainbow optics, bears, botany, baking chemistry, fashion history), 7 by 7 mazes, long dances, 6 sticker pairs, tricky recipes and four-guest seating puzzles.
 
+## The fairy tale
+
+The story comes with a fairy tale: The Tale of the Rainbow Hearts, told by Grandmother Willowbelle, the old wishing willow at the edge of Cloud Meadow. She tells how the Rainbow Bridge was first made from five Heart Gems, one page before each land, and how the tale ends after the rainbow comes back. Each level has its own telling. Players can skip it, go back a page, or hear the whole tale so far. The tale is in `www/fairytale.js`; the original story text is unchanged.
+
 ## What you can do
 
 - **Story:** each land has trivia, a maze that is new every time, and a teamwork challenge.
@@ -44,7 +48,7 @@ Choose a level on the opening screen. Each player keeps their own level, so a wh
 - Windows: `windows/make-zip.sh` makes `build/PinkRainbowsFantasy-Windows.zip`.
 - Android: `cd mobile/android && nix-shell sdk.nix --run ./build.sh` makes `build/PinkRainbowsFantasy.apk`. It is debug signed.
 
-All three versions share the game in `www/`: `content.js` holds the story, `activities.js` the activities, `engine.js` the story flow and saving, and `sounds.js` the sounds and music. The Linux app (`linux/main.js`) and the web app (`www/app.js`) only draw the screens.
+All three versions share the game in `www/`: `content.js` holds the story, `fairytale.js` the fairy tale, `activities.js` the activities, `engine.js` the story flow and saving, and `sounds.js` the sounds and music. The Linux app (`linux/main.js`) and the web app (`www/app.js`) only draw the screens.
 
 ## Tests
 

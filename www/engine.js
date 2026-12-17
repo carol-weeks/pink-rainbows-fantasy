@@ -70,7 +70,14 @@ class Game {
   }
 
   /* ----- state ----- */
-  resetStory() { this.progress = {chapter: 0, done: {}, gems: [], started: false, finished: false, seen: {}}; }
+  resetStory() { this.progress = {chapter: 0, done: {}, gems: [], started: false, finished: false, seen: {}, taleOpeningDone: false, talesHeard: [], talePage: 0}; }
+  // A story saved before the fairy tale existed: the opening counts as heard, and so does every land already visited.
+  fixProgress() {
+    const p = this.progress;
+    if (typeof p.taleOpeningDone !== "boolean") p.taleOpeningDone = Boolean(p.started);
+    if (!Array.isArray(p.talesHeard)) p.talesHeard = Object.keys(p.seen || {}).filter(id => FAIRY_TALE.chapters[id]);
+    p.talePage = Math.max(0, Number(p.talePage) || 0);
+  }
   hasStory() { return this.progress.started; }
   totalStars() { return Object.values(this.best).reduce((a, b) => a + b, 0); }
   starsText(n) { return !n ? "no stars yet" : `${n} star${n === 1 ? "" : "s"}`; }
@@ -127,6 +134,7 @@ class Game {
   }
   storyIntro() {
     this.progress.started = true;
+    if (!this.progress.taleOpeningDone) return this.taleOpening(0);
     return this.show("The story begins.", this.level === "little" ? STORY.shortIntro : STORY.intro, [["Set off for Cloud Meadow", () => this.hub()], ["Back to the start", () => this.title()]], {sound: "sparkle"});
   }
   gemsText() {
@@ -135,7 +143,9 @@ class Game {
   hub() {
     const ci = this.progress.chapter;
     if (ci >= CHAPTERS.length || this.progress.finished) return this.ending();
+    if (!this.progress.taleOpeningDone) return this.taleOpening(this.progress.talePage);
     const ch = CHAPTERS[ci], done = this.progress.done[ch.id] || [];
+    if (!this.progress.talesHeard.includes(ch.id) && FAIRY_TALE.chapters[ch.id]) return this.taleChapter();
     const first = !this.progress.seen[ch.id];
     this.progress.seen[ch.id] = true;
     const choices = ch.activities.map((a, k) => {
@@ -143,7 +153,7 @@ class Game {
       const label = done.includes(k) ? `${a.title} (done, best ${this.starsText(this.best[key] || 0)})` : a.title;
       return [label, () => this.startActivity(makeStoryActivity(ci, k, this.rng, this.level), {story: true, chapter: ci, index: k, key})];
     });
-    choices.push(["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
+    choices.push([`Hear ${FAIRY_TALE.title} so far`, () => this.taleSoFar(() => this.hub())], ["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
     const left = ch.activities.length - done.length;
     const text = (first ? (this.level === "little" ? ch.short : ch.intro) + "\n\n" : `You are in ${ch.land}. `) +
       `To win the ${cap(ch.gem)} Heart Gem, finish all three activities. ${left === 3 ? "None are done yet." : `${left} still to do.`}`;
@@ -157,12 +167,58 @@ class Game {
     return this.show(`You won the ${cap(ch.gem)} Heart Gem!`, ch.outro + `\n\nNext stop: ${CHAPTERS[ci + 1].land}.`,
       [[`Travel to ${CHAPTERS[ci + 1].land}`, () => this.hub()], ["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]], {sound: "gem"});
   }
-  ending() {
+  ending(keepMusic) {
     this.progress.finished = true;
     return this.show("The rainbow is back! The end.", STORY.ending + "\n\nThank you for playing Pink Rainbows Fantasy!",
-      [["Dance Party", () => this.startFun(FUN_GAMES.findIndex(g => g.key === "dance"))], ["Song Room", () => this.songRoom()],
+      [[`Hear how ${FAIRY_TALE.title} ends`, () => this.taleEnding(0)], ["Dance Party", () => this.startFun(FUN_GAMES.findIndex(g => g.key === "dance"))], ["Song Room", () => this.songRoom()],
        ["Start a new story", () => { this.resetStory(); this.storyIntro(); }], ["Back to the start", () => this.title()]],
-      {sound: "fanfare", music: "song_unicorn"});
+      keepMusic ? {} : {sound: "fanfare", music: "song_unicorn"});
+  }
+
+  /* ----- the fairy tale (www/fairytale.js), told by Grandmother Willowbelle ----- */
+  taleLevel() { return FAIRY_TALE.opening[this.level] ? this.level : "explorer"; }
+  taleFill(text) { return text.split("{name}").join(this.player || (this.level === "little" ? "little star" : "my friend")); }
+  taleOpening(page) {
+    const pages = FAIRY_TALE.opening[this.taleLevel()];
+    page = Math.min(Math.max(0, page), pages.length - 1);
+    this.progress.started = true;
+    this.progress.talePage = page;
+    const last = page === pages.length - 1;
+    const choices = [[last ? "Begin the adventure" : "Next page of the fairy tale", () => last ? this.endTaleOpening() : this.taleOpening(page + 1)]];
+    if (page > 0) choices.push(["Previous page", () => this.taleOpening(page - 1)]);
+    choices.push(["Skip the fairy tale and begin the adventure", () => this.endTaleOpening()], ["Back to the start", () => this.title()]);
+    return this.show(`${FAIRY_TALE.title}, told by ${FAIRY_TALE.teller}. Page ${page + 1} of ${pages.length}.`, this.taleFill(pages[page]), choices,
+      {sound: page === 0 ? "sparkle" : "page", music: null});
+  }
+  endTaleOpening() {
+    this.progress.taleOpeningDone = true;
+    this.progress.talePage = 0;
+    return this.storyIntro();
+  }
+  taleChapter() {
+    const ci = this.progress.chapter, ch = CHAPTERS[ci];
+    const goOn = () => { if (!this.progress.talesHeard.includes(ch.id)) this.progress.talesHeard.push(ch.id); this.hub(); };
+    return this.show(`${FAIRY_TALE.title}, before land ${ci + 1}: ${ch.land}.`, this.taleFill(FAIRY_TALE.chapters[ch.id][this.taleLevel()]),
+      [[`Go on to ${ch.land}`, goOn], [`Hear ${FAIRY_TALE.title} so far`, () => this.taleSoFar(() => this.taleChapter())], ["Back to the start", () => this.title()]],
+      {sound: "page", music: null});
+  }
+  taleSoFar(back) {
+    const lvl = this.taleLevel(), parts = FAIRY_TALE.opening[lvl].slice();
+    const heard = CHAPTERS.filter((c, i) => FAIRY_TALE.chapters[c.id] && (this.progress.talesHeard.includes(c.id) || i === this.progress.chapter));
+    heard.forEach(c => parts.push(FAIRY_TALE.chapters[c.id][lvl]));
+    if (this.progress.finished) FAIRY_TALE.ending[lvl].forEach(t => parts.push(t));
+    return this.show(`${FAIRY_TALE.title}: the tale so far.`, this.taleFill(parts.join("\n\n")), [["Back", back]]);
+  }
+  taleEnding(page) {
+    const pages = FAIRY_TALE.ending[this.taleLevel()];
+    page = Math.min(Math.max(0, page), pages.length - 1);
+    const last = page === pages.length - 1;
+    const choices = [];
+    if (!last) choices.push(["Next page of the fairy tale", () => this.taleEnding(page + 1)]);
+    if (page > 0) choices.push(["Previous page", () => this.taleEnding(page - 1)]);
+    choices.push(["Back to the ending", () => this.ending(true)], ["Back to the start", () => this.title()]);
+    return this.show(`The end of ${FAIRY_TALE.title}. Page ${page + 1} of ${pages.length}.`, this.taleFill(pages[page]), choices,
+      {sound: last ? "chime" : "page", music: undefined});
   }
 
   /* ----- running any activity ----- */
@@ -311,7 +367,7 @@ class Game {
     this.player = name; this.data.last = name;
     if (p.level && LEVELS[p.level]) this.level = p.level;
     let note;
-    if (p.progress && p.progress.started) { this.progress = p.progress; note = "Your saved story is loaded."; }
+    if (p.progress && p.progress.started) { this.progress = p.progress; this.fixProgress(); note = "Your saved story is loaded."; }
     else note = this.hasStory() ? "The story you were playing will now be saved for you." : "";
     if (!isNew) this.best = {};
     for (const [k, v] of Object.entries(p.best || {})) this.best[k] = Math.max(v, this.best[k] || 0);

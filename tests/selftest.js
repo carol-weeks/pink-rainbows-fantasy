@@ -37,8 +37,8 @@
     check(app.win.get_focus() === app.story, "story focus on the fairy tale");
     pick("Skip the fairy tale");
     check(app.story.get_text().startsWith("The Rainbow Bridge lost its colors"), "short intro");
-    pick("Next"); pick("Imagination"); pick("Go on to Cloud Meadow");
-    check(app.titleLabel.get_text() === "Land 1: Cloud Meadow" && app.color === "#ad1457" && app.story.get_text().startsWith("Your Imagination charm"), "first land");
+    pick("Set off for Cloud Meadow"); pick("Go on to Cloud Meadow");
+    check(app.titleLabel.get_text() === "Land 1: Cloud Meadow" && app.color === "#ad1457" && app.story.get_text().startsWith(NS.CHAPTERS[0].short), "first land");
     pick("Start:"); pick("Play Unicorn and Rainbow Trivia");
     while (!app.game.act.done) app.buttons[perfect(app.game.act)].clicked();
     check(app.titleLabel.get_text().endsWith("3 stars"), "trivia stars: " + app.titleLabel.get_text());

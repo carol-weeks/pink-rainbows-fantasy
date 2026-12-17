@@ -5,7 +5,7 @@ const www = path.join(__dirname, "..", "www");
 const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, unescape, encodeURIComponent};
 vm.createContext(ctx);
 vm.runInContext(["content.js", "fairytale.js", "look.js", "activities.js", "engine.js"].map(f => fs.readFileSync(path.join(www, f), "utf8").replace(/if \(typeof module[^\n]*\n/g, "\n")).join("\n;\n") +
-  "\n;this.API = {STORY, LOOK, CHARMS, SETTINGS_DEFAULTS, FAIRY_TALE, LEVELS, TRIVIA_LITTLE, TRIVIA_GROWNUP, Game, Rng, FUN_GAMES, CHAPTERS, TRIVIA, TEAM, SONGS, MANUAL, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, sha256hex};", ctx);
+  "\n;this.API = {STORY, LOOK, SETTINGS_DEFAULTS, FAIRY_TALE, LEVELS, TRIVIA_LITTLE, TRIVIA_GROWNUP, Game, Rng, FUN_GAMES, CHAPTERS, TRIVIA, TEAM, SONGS, MANUAL, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, sha256hex};", ctx);
 const A = ctx.API;
 let fails = 0;
 const check = (c, m) => { if (!c) { fails++; if (fails < 15) console.log("FAIL:", m); } };
@@ -126,7 +126,7 @@ try {
   check(g.level === "grownup" && g.scene.title === "Settings", "level chosen in settings");
   pick("Change the level"); pick("Little Star");
   pick("Back to the menu");
-  // Little Star: the fairy tale, the short intro, the charm, the first land.
+  // Little Star: the fairy tale, the short intro, the first land.
   pick("Start the story");
   check(g.scene.text === A.FAIRY_TALE.opening.little[0] && g.scene.title === "The Tale of the Rainbow Hearts", "fairy tale opens");
   pick("Next page"); pick("Previous page");
@@ -137,12 +137,11 @@ try {
   check(g.scene.text.includes("the hero is you, Lily."), "tale page kept");
   pick("Begin the adventure");
   check(g.scene.title === "The Story Begins" && g.scene.text.startsWith("The Rainbow Bridge lost its colors"), "short intro");
-  pick("Next");
-  check(g.scene.title === "Choose Your Heart Charm" && g.scene.choices.length === 4, "choose a charm");
-  pick("Courage");
-  check(g.scene.text === A.FAIRY_TALE.chapters.cloud.little && g.scene.text !== "", "tale page before Cloud Meadow");
+  pick("Set off for Cloud Meadow");
+  check(g.scene.text === A.FAIRY_TALE.chapters.cloud.little, "tale page before Cloud Meadow");
   pick("Go on to Cloud Meadow");
-  check(g.scene.title === "Land 1: Cloud Meadow" && g.scene.text.startsWith("Your Courage charm shines") && g.scene.text.includes("Up on the clouds") && g.scene.color === A.LOOK.lands.cloud.color, "land intro with charm notice");
+  check(g.scene.title === "Land 1: Cloud Meadow" && g.scene.text.startsWith(A.CHAPTERS[0].short) && g.scene.color === A.LOOK.lands.cloud.color, "land intro: original story text");
+  check(!/charm/i.test(JSON.stringify(g.scene)), "no new story added");
   pick("Start: Unicorn and Rainbow Trivia");
   check(g.scene.title === "Unicorn and Rainbow Trivia" && g.scene.choices[0].startsWith("Play"), "activity intro");
   pick("Play Unicorn and Rainbow Trivia");
@@ -158,7 +157,7 @@ try {
   check(g.scene.text === A.FAIRY_TALE.opening.explorer[0], "explorer tale opening");
   pick("Skip the fairy tale");
   check(g.scene.text.startsWith("Welcome to the Rainbow Hearts Kingdom"), "story intro");
-  pick("Next"); pick("Kindness");
+  pick("Set off for Cloud Meadow");
   pick("Hear The Tale of the Rainbow Hearts so far");
   check(g.scene.text.includes(A.FAIRY_TALE.chapters.cloud.explorer.slice(0, 40)), "tale so far");
   pick("Back"); pick("Go on to Cloud Meadow");
@@ -218,7 +217,7 @@ try {
   check(g.player === "Lily" && g.progress.finished && g.closet.length === 1 && g.totalStars() > 30, "saved game loaded");
   check(g.level === "explorer", "level saved with the player");
   // A half-finished story continues at the next activity.
-  pick("Play the story again"); pick("Skip the fairy tale"); pick("Next"); pick("Imagination"); pick("Go on to");
+  pick("Play the story again"); pick("Skip the fairy tale"); pick("Set off"); pick("Go on to");
   pick("Start:"); pick("Play "); while (!g.act.done) g.choose(perfect(g.act)); pick("Go on with the story");
   g = new A.Game(host, new A.Rng(11));
   pick("Lily"); g.choose(0, ["pony1"]);
@@ -231,14 +230,14 @@ try {
   store.text = JSON.stringify(old);
   g = new A.Game(host, new A.Rng(12));
   pick("Ruby"); pick("Continue the story");
-  check(g.scene.title === A.CHAPTERS[1].activities[1].title && g.progress.charm === "kindness", "old save continues at its next activity: " + g.scene.title);
+  check(g.scene.title === A.CHAPTERS[1].activities[1].title, "old save continues at its next activity: " + g.scene.title);
   // Guest play.
   g = new A.Game(host, new A.Rng(13));
   pick("Play as a guest");
   check(g.scene.title === "Pink Rainbows Fantasy" && g.scene.status.includes("guest"), "guest menu");
   g.menu(); check(g.scene.title === "Pink Rainbows Fantasy", "guest menu again");
   // A failed activity can be tried again or skipped, like Thunder Ridge Heroes.
-  pick("Start the story"); pick("Skip the fairy tale"); pick("Next"); pick("Kindness"); pick("Go on to"); pick("Start:"); pick("Play ");
+  pick("Start the story"); pick("Skip the fairy tale"); pick("Set off"); pick("Go on to"); pick("Start:"); pick("Play ");
   let guard = 0;
   while (!g.act.done && guard++ < 50) g.choose(g.act.wrongChoice());
   check(g.scene.choices[0] === "Try again" && g.scene.choices.includes("Go on anyway") && g.scene.title.endsWith("0 stars"), "failed activity choices");

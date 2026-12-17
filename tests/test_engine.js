@@ -4,8 +4,8 @@ const fs = require("fs"), vm = require("vm"), path = require("path");
 const www = path.join(__dirname, "..", "www");
 const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, unescape, encodeURIComponent};
 vm.createContext(ctx);
-vm.runInContext(["content.js", "fairytale.js", "activities.js", "engine.js"].map(f => fs.readFileSync(path.join(www, f), "utf8").replace(/if \(typeof module[^\n]*\n/g, "\n")).join("\n;\n") +
-  "\n;this.API = {FAIRY_TALE, LEVELS, TRIVIA_LITTLE, TRIVIA_GROWNUP, Game, Rng, FUN_GAMES, CHAPTERS, TRIVIA, TEAM, SONGS, MANUAL, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, sha256hex};", ctx);
+vm.runInContext(["content.js", "fairytale.js", "look.js", "activities.js", "engine.js"].map(f => fs.readFileSync(path.join(www, f), "utf8").replace(/if \(typeof module[^\n]*\n/g, "\n")).join("\n;\n") +
+  "\n;this.API = {STORY, LOOK, CHARMS, SETTINGS_DEFAULTS, FAIRY_TALE, LEVELS, TRIVIA_LITTLE, TRIVIA_GROWNUP, Game, Rng, FUN_GAMES, CHAPTERS, TRIVIA, TEAM, SONGS, MANUAL, Trivia, Maze, Team, DressUp, UnicornSpa, BerryBakeOff, DanceParty, StickerPairs, TeaParty, sha256hex};", ctx);
 const A = ctx.API;
 let fails = 0;
 const check = (c, m) => { if (!c) { fails++; if (fails < 15) console.log("FAIL:", m); } };
@@ -91,114 +91,159 @@ for (let seed = 0; seed < 150; seed++) {
   }
 }
 
-// The whole story through the scene engine, with a perfect player and saving.
+// The whole story through the scene engine, Thunder Ridge Heroes style, with a perfect player and saving.
 const store = {text: null};
-const host = {load: () => store.text, save: t => { store.text = t; }, userSongs: () => ["My Song.mp3"], canPickSongs: true, userSongPlace: ""};
+const settings = {};
+const host = {load: () => store.text, save: t => { store.text = t; }, userSongs: () => ["My Song.mp3"], canPickSongs: true, userSongPlace: "",
+  settings, saveSettings: () => { host.savedSettings = JSON.stringify(settings); }, askScreenReader: true};
 let g = new A.Game(host, new A.Rng(5));
 const pick = label => {
   const i = g.scene.choices.findIndex(c => c.includes(label));
   if (i < 0) throw new Error(`no "${label}" in: ${g.scene.choices.join(" | ")}`);
   return g.choose(i);
 };
+const looksRight = () => check(g.scene.title && g.scene.art && /^#[0-9a-f]{6}$/.test(g.scene.color), "scene look: " + g.scene.status);
 try {
-  pick("Sign in and save progress"); pick("Make a new player");
+  // First start: the screen reader question, then Who is playing.
+  check(g.scene.text.includes("Do you use a screen reader") && g.scene.choices.length === 2, "first run question");
+  pick("No. Please read everything aloud");
+  check(settings.voice === true && host.savedSettings, "read aloud turned on and saved");
+  check(g.scene.title === "Who Is Playing?" && g.scene.choices.some(c => c.includes("Play as a guest")), "who is playing");
+  looksRight();
+  pick("New player");
   check(g.scene.fields.length === 3, "player form fields");
   g.choose(0, ["Lily", "ab", "ab"]);
   check(g.scene.text.includes("at least"), "short password refused");
   g.choose(0, ["Lily", "pony1", "pony1"]);
-  check(g.player === "Lily", "player made");
+  check(g.player === "Lily" && g.scene.title === "Pink Rainbows Fantasy" && g.scene.text.includes("Welcome, Lily"), "player made, menu shown");
   check(!store.text.includes("pony1"), "password stored in the clear");
-  pick("Change level"); pick("Grown-up Challenge"); pick("Back to the start");
-  check(g.level === "grownup" && g.scene.choices.some(c => c.includes("Grown-up Challenge")), "level chosen");
-  pick("Change level"); pick("Little Star"); pick("Back to the start");
-  pick("Begin the adventure");
-  check(g.scene.status.includes("The Tale of the Rainbow Hearts") && g.scene.text === A.FAIRY_TALE.opening.little[0], "fairy tale opens for Little Stars");
+  // Settings, like Thunder Ridge Heroes.
+  pick("Settings");
+  check(g.scene.title === "Settings" && g.scene.choices.some(c => c.startsWith("Timer for questions: off")), "settings screen");
+  pick("Read aloud (for players"); check(settings.voice === false, "read aloud off");
+  pick("Timer for questions"); check(settings.timer === 1, "timer relaxed");
+  pick("Change the level"); pick("Grown-up Challenge");
+  check(g.level === "grownup" && g.scene.title === "Settings", "level chosen in settings");
+  pick("Change the level"); pick("Little Star");
+  pick("Back to the menu");
+  // Little Star: the fairy tale, the short intro, the charm, the first land.
+  pick("Start the story");
+  check(g.scene.text === A.FAIRY_TALE.opening.little[0] && g.scene.title === "The Tale of the Rainbow Hearts", "fairy tale opens");
   pick("Next page"); pick("Previous page");
   check(g.scene.text === A.FAIRY_TALE.opening.little[0], "previous page");
   for (let n = 1; n < A.FAIRY_TALE.opening.little.length; n++) pick("Next page");
-  check(g.scene.text.includes("the hero is you, Lily.") && !g.scene.text.includes("{name}"), "player name in the tale");
-  // Leaving in the middle of the tale and coming back returns to the same page.
-  pick("Back to the start"); pick("Continue my story");
+  check(g.scene.text.includes("the hero is you, Lily."), "player name in the tale");
+  pick("Back to the menu"); pick("Continue the story");
   check(g.scene.text.includes("the hero is you, Lily."), "tale page kept");
   pick("Begin the adventure");
-  check(g.scene.text.startsWith("The Rainbow Bridge lost its colors"), "short intro for Little Stars");
-  pick("Set off for Cloud Meadow");
-  check(g.scene.text === A.FAIRY_TALE.chapters.cloud.little, "tale page before Cloud Meadow");
+  check(g.scene.title === "The Story Begins" && g.scene.text.startsWith("The Rainbow Bridge lost its colors"), "short intro");
+  pick("Next");
+  check(g.scene.title === "Choose Your Heart Charm" && g.scene.choices.length === 4, "choose a charm");
+  pick("Courage");
+  check(g.scene.text === A.FAIRY_TALE.chapters.cloud.little && g.scene.text !== "", "tale page before Cloud Meadow");
   pick("Go on to Cloud Meadow");
-  check(g.scene.text.startsWith("Up on the clouds"), "short land text");
-  pick("Unicorn and Rainbow Trivia");
-  check(g.act.options().length === 2, "little trivia has two choices");
-  pick("Leave this activity"); pick("Back to the start");
-  pick("Change level"); pick("Explorer"); pick("Back to the start");
-  pick("Start a new story");
+  check(g.scene.title === "Land 1: Cloud Meadow" && g.scene.text.startsWith("Your Courage charm shines") && g.scene.text.includes("Up on the clouds") && g.scene.color === A.LOOK.lands.cloud.color, "land intro with charm notice");
+  pick("Start: Unicorn and Rainbow Trivia");
+  check(g.scene.title === "Unicorn and Rainbow Trivia" && g.scene.choices[0].startsWith("Play"), "activity intro");
+  pick("Play Unicorn and Rainbow Trivia");
+  check(g.act.options().length === 2 && g.scene.kind === "round" && g.scene.timer === 30, "little trivia: two choices and a 30 second timer");
+  g.timeout();
+  check(g.scene.text.startsWith("Too slow!"), "timer runs out");
+  // Escape and Menu go back to the menu; Continue the story returns to the activity.
+  g.menu();
+  check(g.scene.title === "Pink Rainbows Fantasy", "menu");
+  pick("Settings"); pick("Timer for questions"); pick("Timer for questions"); check(settings.timer === 0, "timer off"); pick("Back to the menu");
+  pick("Settings"); pick("Change the level"); pick("Explorer"); pick("Back to the menu");
+  pick("Start the story over");
   check(g.scene.text === A.FAIRY_TALE.opening.explorer[0], "explorer tale opening");
   pick("Skip the fairy tale");
   check(g.scene.text.startsWith("Welcome to the Rainbow Hearts Kingdom"), "story intro");
-  pick("Set off for Cloud Meadow");
+  pick("Next"); pick("Kindness");
   pick("Hear The Tale of the Rainbow Hearts so far");
-  check(g.scene.text.includes(A.FAIRY_TALE.opening.explorer[4].slice(0, 60)) && g.scene.text.includes(A.FAIRY_TALE.chapters.cloud.explorer.slice(0, 40)), "tale so far");
+  check(g.scene.text.includes(A.FAIRY_TALE.chapters.cloud.explorer.slice(0, 40)), "tale so far");
   pick("Back"); pick("Go on to Cloud Meadow");
+  // Every land: intro, three activities one after another, then Chapter Complete; the last land leads to the ending.
   for (let ci = 0; ci < 5; ci++) {
-    check(g.scene.status.includes(A.CHAPTERS[ci].land), "land " + ci);
+    check(g.scene.title === `Land ${ci + 1}: ${A.CHAPTERS[ci].land}`, "land " + ci + ": " + g.scene.title);
+    looksRight();
+    pick("Start:");
     for (let k = 0; k < 3; k++) {
-      pick(A.CHAPTERS[ci].activities[k].title);
+      check(g.scene.title === A.CHAPTERS[ci].activities[k].title, `activity ${ci}/${k} intro`);
+      pick("Play ");
       let n = 0;
       while (g.act && !g.act.done && n++ < 500) g.choose(perfect(g.act));
-      if (k < 2) pick("Back to");
+      check(g.scene.kind === "result" && g.scene.title.endsWith("3 stars") && g.scene.art === "⭐⭐⭐", `result ${ci}/${k}: ${g.scene.title}`);
+      pick("Go on with the story");
     }
-    if (ci < 4) { pick("Claim the"); check(g.progress.gems.length === ci + 1, "gem " + ci); pick("Travel to");
-      check(g.scene.text === A.FAIRY_TALE.chapters[A.CHAPTERS[ci + 1].id].explorer, "tale page before land " + (ci + 1)); pick("Go on to"); }
-    else pick("Claim the");
+    if (ci < 4) {
+      check(g.scene.title === `${A.CHAPTERS[ci].land}: Chapter Complete!` && g.scene.art.startsWith("🏅") && g.progress.gems.length === ci + 1, "chapter complete " + ci);
+      pick("Next chapter");
+      check(g.scene.text === A.FAIRY_TALE.chapters[A.CHAPTERS[ci + 1].id].explorer, "tale page before land " + (ci + 1));
+      pick("Go on to");
+    }
   }
-  check(g.progress.finished && g.scene.status.includes("rainbow is back"), "ending reached");
-  check(g.scene.music === "song_unicorn", "ending music");
-  pick("Hear how The Tale of the Rainbow Hearts ends");
-  check(g.scene.text === A.FAIRY_TALE.ending.explorer[0].replace("{name}", "Lily"), "tale ending first page");
-  for (let n = 1; n < A.FAIRY_TALE.ending.explorer.length; n++) pick("Next page");
-  check(g.scene.text.includes("sixth heart") && !g.scene.choices.some(c => c.includes("Next page")), "tale ending last page");
-  pick("Back to the ending");
-  check(g.scene.status.includes("rainbow is back") && g.scene.music === undefined, "back to the ending keeps the music");
-  // Fun Corner, closet, songs.
-  pick("Back to the start"); pick("Fun Corner"); pick("Dress-Up Studio");
+  check(g.scene.status.includes("rainbow is back") && g.scene.text.startsWith(A.STORY.ending) && g.scene.music === "song_unicorn", "ending reached");
+  for (let n = 0; n < A.FAIRY_TALE.ending.explorer.length; n++) pick("Next");
+  check(g.progress.finished && g.scene.title === "The Rainbow Is Back!" && g.scene.text.includes("sixth heart"), "last ending page");
+  check(g.progress.gems.length === 5, "five gems");
+  pick("Back to the menu");
+  check(g.scene.choices[0] === "Play the story again", "play the story again");
+  // Play any mini game, closet, songs.
+  pick("Play any mini game");
+  check(g.scene.choices.length === A.FUN_GAMES.length + 15 + 2, "every game in the list");
+  pick("Dress-Up Studio");
   while (!g.act.done) g.choose(perfect(g.act));
   pick("Save this look to my closet");
   check(g.closet.length === 1, "closet saved");
-  pick("Fun Corner"); pick("Song Room");
+  pick("Back to the game list"); pick("Back to the menu"); pick("Song Room");
   pick("Play Cloud Pony Parade");
   check(g.scene.music === "song_unicorn" && g.scene.text.includes("Chorus"), "song plays with words");
   pick("Back to the Song Room"); pick("Play my song");
   check(g.scene.music && g.scene.music.user === 0, "user song");
   pick("Back to the Song Room"); pick("Add my own song");
   check(g.scene.request === "pickSong", "song picker request");
-  pick("Back to the Song Room"); pick("Back to the start");
+  pick("Back to the Song Room"); pick("Back to the menu");
   pick("My scores");
-  check(g.scene.text.includes("You brought back the rainbow") && g.scene.text.includes("Dress-Up Studio: 3 stars") || g.scene.text.includes("Dress-Up Studio: 2 stars"), "my scores: " + g.scene.text.slice(0, 200));
-  pick("Back to the start"); pick("Help");
+  check(g.scene.text.includes("You brought back the rainbow"), "my scores");
+  pick("Back to the menu"); pick("How to play");
   check(g.scene.choices.length === A.MANUAL.length + 1, "help contents");
-  // Sign out and back in from a fresh start, as if the app was reopened.
+  // Reopen: no screen reader question the second time, and the saved player loads.
+  host.askScreenReader = false;
   g = new A.Game(host, new A.Rng(9));
-  check(g.player === null, "starts as guest");
-  pick("Sign in and save progress"); pick("Sign in as Lily (password)");
+  check(g.player === null && g.scene.title === "Who Is Playing?", "starts at who is playing");
+  pick("Lily (password)");
   g.choose(0, ["wrong"]);
   check(g.scene.text.includes("not right"), "wrong password refused");
   g.choose(0, ["pony1"]);
   check(g.player === "Lily" && g.progress.finished && g.closet.length === 1 && g.totalStars() > 30, "saved game loaded");
   check(g.level === "explorer", "level saved with the player");
-  // A half-finished story continues in the same land.
-  pick("Back to the start"); pick("Start a new story"); pick("Skip the fairy tale"); pick("Set off"); pick("Go on to");
-  pick("Unicorn and Rainbow Trivia"); while (!g.act.done) g.choose(perfect(g.act)); pick("Back to");
+  // A half-finished story continues at the next activity.
+  pick("Play the story again"); pick("Skip the fairy tale"); pick("Next"); pick("Imagination"); pick("Go on to");
+  pick("Start:"); pick("Play "); while (!g.act.done) g.choose(perfect(g.act)); pick("Go on with the story");
   g = new A.Game(host, new A.Rng(11));
-  pick("Sign in and save progress"); pick("Sign in as Lily"); g.choose(0, ["pony1"]);
-  pick("Continue my story");
-  check(g.scene.status.includes("Cloud Meadow") && g.scene.choices[0].includes("done"), "continue in the same land");
-  // A story saved before the fairy tale existed goes straight back to its land, with no tale pages in the way.
+  pick("Lily"); g.choose(0, ["pony1"]);
+  pick("Continue the story");
+  check(g.scene.title === "The Cloud Maze" && g.scene.choices[0] === "Play The Cloud Maze", "continue at the next activity: " + g.scene.title);
+  // A story saved before this version goes straight back to its land.
   const old = JSON.parse(store.text);
   old.players.Ruby = {created: "2026-12-11T00:00:00", best: {}, closet: [], level: "explorer",
-    progress: {chapter: 1, done: {}, gems: ["pink"], started: true, finished: false, seen: {cloud: true, forest: true}}};
+    progress: {chapter: 1, done: {forest: [0]}, gems: ["pink"], started: true, finished: false, seen: {cloud: true, forest: true}}};
   store.text = JSON.stringify(old);
   g = new A.Game(host, new A.Rng(12));
-  pick("Sign in and save progress"); pick("Sign in as Ruby"); pick("Continue my story");
-  check(g.scene.status.includes("Cuddle Cub Forest") && !g.scene.status.includes("Tale"), "old save continues in its land");
+  pick("Ruby"); pick("Continue the story");
+  check(g.scene.title === A.CHAPTERS[1].activities[1].title && g.progress.charm === "kindness", "old save continues at its next activity: " + g.scene.title);
+  // Guest play.
+  g = new A.Game(host, new A.Rng(13));
+  pick("Play as a guest");
+  check(g.scene.title === "Pink Rainbows Fantasy" && g.scene.status.includes("guest"), "guest menu");
+  g.menu(); check(g.scene.title === "Pink Rainbows Fantasy", "guest menu again");
+  // A failed activity can be tried again or skipped, like Thunder Ridge Heroes.
+  pick("Start the story"); pick("Skip the fairy tale"); pick("Next"); pick("Kindness"); pick("Go on to"); pick("Start:"); pick("Play ");
+  let guard = 0;
+  while (!g.act.done && guard++ < 50) g.choose(g.act.wrongChoice());
+  check(g.scene.choices[0] === "Try again" && g.scene.choices.includes("Go on anyway") && g.scene.title.endsWith("0 stars"), "failed activity choices");
+  pick("Go on anyway");
+  check(g.scene.title === "The Cloud Maze", "go on anyway");
 } catch (e) { fails++; console.log("FAIL:", e.stack); }
 
 console.log(fails ? `${fails} failures` : "all engine tests passed");

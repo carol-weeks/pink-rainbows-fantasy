@@ -44,7 +44,7 @@ try {
   click("Make player");
   check(ctx.G.player === "Zoe" && store["pink-rainbows-players"].includes("Zoe"), "player saved");
   check(nodes["#title"].textContent === "Pink Rainbows Fantasy", "menu title");
-  click("Start the story"); click("Skip the fairy tale"); click("Next"); click("Kindness"); click("Go on to Cloud Meadow");
+  click("Start the story"); click("Skip the fairy tale"); click("Set off for Cloud Meadow"); click("Go on to Cloud Meadow");
   check(nodes["#title"].textContent === "Land 1: Cloud Meadow" && rootColor === "#ad1457", "land look");
   click("Start:"); click("Play Unicorn and Rainbow Trivia");
   while (!ctx.G.act.done) buttons()[ctx.G.act.questions[ctx.G.act.round][2]].click();

@@ -81,7 +81,7 @@ class Game {
   /* ----- state ----- */
   resetStory() {
     this.progress = {stage: "new", chapter: 0, step: 0, done: {}, gems: [], started: false, finished: false, seen: {},
-      taleOpeningDone: false, talesHeard: [], talePage: 0, charm: null, endPage: 0};
+      taleOpeningDone: false, talesHeard: [], talePage: 0, endPage: 0};
   }
   // Stories saved before this version: carry on in the same land, at the first activity not yet done.
   fixProgress() {
@@ -91,7 +91,7 @@ class Game {
     p.talePage = Math.max(0, Number(p.talePage) || 0);
     p.done = p.done || {}; p.gems = Array.isArray(p.gems) ? p.gems : []; p.seen = p.seen || {};
     p.chapter = Math.max(0, Math.min(CHAPTERS.length, Number(p.chapter) || 0));
-    if (!["new", "tale", "opening", "charm", "intro", "games", "outro", "ending"].includes(p.stage)) {
+    if (!["new", "tale", "opening", "intro", "games", "outro", "ending"].includes(p.stage)) {
       if (p.finished) p.stage = "ending";
       else if (!p.started) p.stage = "new";
       else if (p.chapter >= CHAPTERS.length) p.stage = "ending";
@@ -101,14 +101,12 @@ class Game {
         if (p.step === undefined) { p.step = 3; p.stage = "outro"; } else p.stage = done.length ? "games" : "intro";
       }
     }
-    if (p.charm === undefined) p.charm = p.started ? "kindness" : null;
     p.step = Math.max(0, Number(p.step) || 0);
     p.endPage = Math.max(0, Number(p.endPage) || 0);
   }
   hasStory() { return this.progress.started; }
   totalStars() { return Object.values(this.best).reduce((a, b) => a + b, 0); }
   starsText(n) { return !n ? "no stars yet" : `${n} star${n === 1 ? "" : "s"}`; }
-  charmName() { const c = CHARMS.find(x => x.key === this.progress.charm); return c ? c.name : "Heart"; }
   save() {
     if (!this.player) return;
     const p = this.data.players[this.player];
@@ -127,7 +125,7 @@ class Game {
   // look: a key of LOOK, a land id, or an object {title, art, color}.
   show(look, status, text, choices, extra) {
     const base = typeof look === "string" ? (LOOK[look] || (LOOK.lands[look] && Object.assign({title: CHAPTERS.find(c => c.id === look).land}, LOOK.lands[look])) || LOOK.home) : look;
-    // A notice (such as what your charm says) waits for the next screen that is not a fairy tale page.
+    // A notice (such as "Your saved story is loaded") waits for the next screen that is not a fairy tale page.
     if (this.notice && !(extra && extra.keepNotice)) { text = this.notice + "\n\n" + text; this.notice = ""; }
     this.actions = choices.map(c => c[1]);
     this.scene = Object.assign({title: base.title, art: base.art, color: base.color, status, text,
@@ -206,7 +204,7 @@ class Game {
     if (p.stage === "new") return this.startStory();
     if (p.stage === "tale") return this.taleOpening(p.talePage);
     if (p.stage === "opening") return this.storyIntro();
-    if (p.stage === "charm") return this.chooseCharm();
+    if (p.stage === "charm") return this.chapterIntro();
     if (p.stage === "games") return this.activityIntro();
     if (p.stage === "outro") return this.chapterComplete();
     if (p.stage === "ending") return this.endingPage(p.endPage);
@@ -216,16 +214,7 @@ class Game {
   storyIntro() {
     this.progress.stage = "opening";
     return this.show("opening", "The story begins.", this.level === "little" ? STORY.shortIntro : STORY.intro,
-      [["Next", () => this.chooseCharm()], ["Back to the menu", () => this.title()]], {sound: "sparkle"});
-  }
-  chooseCharm() {
-    this.progress.stage = "charm";
-    return this.show("charm", "Choose your Heart Charm.", "Before you set off, Princess Puffcloud gives you a Heart Charm to wear on your journey. Which charm will you carry?",
-      CHARMS.map(c => [c.name, () => {
-        this.progress.charm = c.key; this.progress.chapter = 0; this.progress.step = 0;
-        this.notice = c.says + " Twinkle sneezes sparkles all over you!";
-        this.chapterIntro();
-      }]).concat([["Back to the menu", () => this.title()]]), {sound: "chime"});
+      [[`Set off for ${CHAPTERS[0].land}`, () => { this.progress.chapter = 0; this.progress.step = 0; this.chapterIntro(); }], ["Back to the menu", () => this.title()]], {sound: "sparkle"});
   }
   gemsText() { return this.progress.gems.length ? `Heart Gems: ${this.progress.gems.join(", ")}. ` : "No Heart Gems yet. "; }
   chapterIntro() {
@@ -236,7 +225,7 @@ class Game {
     p.stage = "intro"; p.step = 0; p.seen[ch.id] = true;
     const a = ch.activities[0];
     return this.show(this.landLook(ci), `Land ${ci + 1} of 5: ${ch.land}. ${this.gemsText()}`,
-      (this.level === "little" ? ch.short : ch.intro) + `\n\nYour ${this.charmName()} charm sparkles. To win the ${cap(ch.gem)} Heart Gem, play three activities, one after another.`,
+      (this.level === "little" ? ch.short : ch.intro) + `\n\nTo win the ${cap(ch.gem)} Heart Gem, finish all three activities.`,
       [[`Start: ${a.title}`, () => { p.stage = "games"; p.step = 0; this.activityIntro(); }],
        [`Hear ${FAIRY_TALE.title} so far`, () => this.taleSoFar(() => this.chapterIntro())], ["Back to the menu", () => this.title()]],
       {sound: "chime", music: null});

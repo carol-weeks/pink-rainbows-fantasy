@@ -13,7 +13,6 @@ var LOOK = {
   level: {title: "Choose a Level", art: "⭐ 🌟 👑", color: "#7b1fa2"},
   tale: {title: "The Tale of the Rainbow Hearts", art: "🌳 📖 🌙", color: "#5d4037"},
   opening: {title: "The Story Begins", art: "🌈 ☁️ 💔", color: "#7b1fa2"},
-  charm: {title: "Choose Your Heart Charm", art: "💖 🦁 ✨", color: "#7b1fa2"},
   ending: {title: "The End of the Story", art: "🌈 ☁️ 💖", color: "#ad1457"},
   finale: {title: "The Rainbow Is Back!", art: "🎉 🌈 🦄 🧸 🎆", color: "#ad1457"},
   fun: {title: "Play Any Mini Game", art: "🎮 🎀 ⭐", color: "#1565c0"},
@@ -30,10 +29,3 @@ var LOOK = {
     bridge: {art: "🌈 ☁️ 💛", color: "#7b5800"}
   }
 };
-
-// The Heart Charm the player chooses, like the power in Thunder Ridge Heroes.
-var CHARMS = [
-  {key: "kindness", name: "Kindness", says: "Your Kindness charm glows soft pink. Princess Puffcloud smiles: a kind heart can melt any storm."},
-  {key: "courage", name: "Courage", says: "Your Courage charm shines bright gold. Brave Bramble stands up tall: together we can be brave."},
-  {key: "imagination", name: "Imagination", says: "Your Imagination charm sparkles violet. Stella Starshine claps: you will think of something wonderful."}
-];

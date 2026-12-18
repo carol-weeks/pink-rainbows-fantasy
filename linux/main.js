@@ -8,12 +8,12 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const VERSION = "1.1.0";
+const VERSION = "1.3.1";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("PRF_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const readText = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
-const NS = (0, eval)(["content.js", "activities.js", "engine.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({Game, CHAPTERS, SOUND_NAMES, MUSIC_NAMES, makeSound, makeMusic, wavBytes})");
+const NS = (0, eval)(["content.js", "fairytale.js", "look.js", "activities.js", "engine.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  "\n;({Game, CHAPTERS, SOUND_NAMES, MUSIC_NAMES, makeSound, makeMusic, wavBytes, SETTINGS_DEFAULTS})");
 
 const DATA_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), "pink-rainbows-fantasy"]);
 const PLAYERS = GLib.build_filenamev([DATA_DIR, "players.json"]);
@@ -30,8 +30,16 @@ function writeFile(path, text, mode) {
   Gio.File.new_for_path(tmp).move(Gio.File.new_for_path(path), Gio.FileCopyFlags.OVERWRITE, null, null);
 }
 
-const settings = Object.assign({sounds: true, effects: 70, music: 60, voice: false, big: false},
-  (() => { try { return JSON.parse(readText(SETTINGS)); } catch (e) { return {}; } })());
+// Read aloud starts on by itself only when no screen reader (Linda or Orca) is running, like Thunder Ridge Heroes.
+function screenReaderRunning() {
+  try {
+    const [, out] = GLib.spawn_command_line_sync("pgrep -f -i -c /linda-|orca");
+    return parseInt(new TextDecoder().decode(out), 10) > 0;
+  } catch (e) { return false; }
+}
+const SELFTEST = GLib.getenv("PRF_SELFTEST");
+const savedSettings = (() => { try { return JSON.parse(readText(SETTINGS)); } catch (e) { return null; } })();
+const settings = Object.assign({}, NS.SETTINGS_DEFAULTS, {voice: !SELFTEST && !screenReaderRunning()}, savedSettings || {});
 const saveSettings = () => { try { writeFile(SETTINGS, JSON.stringify(settings)); } catch (e) { /* not saved */ } };
 
 /* ----- sound: WAV files made once, played with GStreamer ----- */
@@ -52,7 +60,7 @@ class Sound {
     return pb;
   }
   play(name) {
-    if (!this.ok || !settings.sounds || !name || !NS.SOUND_NAMES.includes(name) || this.playing.size > 12) return;
+    if (!this.ok || SELFTEST || !settings.sounds || !name || !NS.SOUND_NAMES.includes(name) || this.playing.size > 12) return;
     const pb = this.bin(GLib.filename_to_uri(this.file(name, () => NS.makeSound(name)), null), settings.effects / 100);
     const bus = pb.get_bus(); bus.add_signal_watch();
     bus.connect("message", (_b, msg) => {
@@ -63,7 +71,7 @@ class Sound {
   playMusic(music, userSongs) {
     if (music === undefined) return;
     this.stopMusic();
-    if (music === null || !this.ok) return;
+    if (music === null || !this.ok || SELFTEST) return;
     let uri;
     if (typeof music === "object") { const f = userSongs[music.user]; if (!f) return; uri = GLib.filename_to_uri(f, null); }
     else uri = GLib.filename_to_uri(this.file("music_" + music, () => NS.makeMusic(music)), null);
@@ -77,12 +85,16 @@ class Sound {
   stopAll() { for (const pb of this.playing) pb.set_state(Gst.State.NULL); this.playing.clear(); this.stopMusic(); }
 }
 
-/* ----- the computer voice: off unless chosen, so it never talks over Linda or Orca ----- */
+/* ----- the computer voice: Read aloud, for players without a screen reader ----- */
+// Only stop speech the game started itself, so Escape never cuts off a screen reader.
+let voiceUsed = false;
 function say(text, force) {
+  if (SELFTEST && !force) return;
   if (!force && !settings.voice) return;
+  voiceUsed = true;
   try { GLib.spawn_command_line_sync("spd-say -C"); GLib.spawn_async(null, ["spd-say", String(text)], null, GLib.SpawnFlags.SEARCH_PATH, null); } catch (e) { /* no speech */ }
 }
-function stopVoice() { try { GLib.spawn_command_line_sync("spd-say -C"); } catch (e) { /* ignore */ } }
+function stopVoice() { if (!voiceUsed) return; try { GLib.spawn_command_line_sync("spd-say -C"); } catch (e) { /* ignore */ } }
 
 function listUserSongs() {
   const out = [];
@@ -94,19 +106,27 @@ function listUserSongs() {
   return out.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 }
 
+// The Thunder Ridge Heroes look: white words on a color for each screen, big white rounded buttons.
 const CSS = `
-window { background-color: #fff3f9; }
-label, button, entry, checkbutton { font-size: 15pt; color: #2b1236; }
-.big label, .big button, .big entry, .big checkbutton { font-size: 20pt; }
-.title { font-size: 24pt; font-weight: bold; color: #7a2e8c; }
-.status { font-weight: bold; }
-.story { background-color: #ffffff; border: 3px solid #e0479e; border-radius: 12px; padding: 12px; }
-button { padding: 8px 14px; border-radius: 10px; border: 3px solid #7a2e8c; background-image: none; background-color: #ffffff; }
-button:hover { background-color: #fbe3f3; }
-button:focus, label:focus, entry:focus, scale:focus, checkbutton:focus { outline: 4px solid #0050c8; outline-offset: 2px; }
-.gem { padding: 2px 12px; border-radius: 8px; background-color: #d0d0d0; color: #2b1236; }
-.gem.on.pink { background-color: #ff6fb5; } .gem.on.green { background-color: #4cc46a; } .gem.on.red { background-color: #ef4b4b; color: #fff; }
-.gem.on.violet { background-color: #9b59d0; color: #fff; } .gem.on.gold { background-color: #f2b01e; }
+window.pink, window.pink scrolledwindow, window.pink viewport { background-color: @bg; }
+window.pink label { color: #ffffff; font-size: 15pt; }
+window.pink .title { font-size: 24pt; font-weight: bold; }
+window.pink .art { font-size: 40pt; }
+window.pink .status { font-weight: bold; }
+window.pink .story { font-size: 17pt; }
+window.pink button { background-image: none; background-color: #ffffff; border: 2px solid #ffffff; border-radius: 10px; padding: 10px 12px; box-shadow: none; text-shadow: none; }
+window.pink button label { color: #111111; font-size: 15pt; }
+window.pink button:hover { background-color: #fce4ec; }
+window.pink .bar button { background-color: rgba(255, 255, 255, 0.85); }
+window.pink button:focus, window.pink label:focus, window.pink entry:focus { outline: 4px solid #ffd600; outline-offset: 2px; }
+window.pink entry { background-color: #ffffff; color: #111111; font-size: 15pt; }
+window.pink.large label, window.pink.large button label, window.pink.large entry { font-size: 21pt; }
+window.pink.large .title { font-size: 30pt; }
+window.pink.contrast, window.pink.contrast scrolledwindow, window.pink.contrast viewport { background-color: #000000; }
+window.pink.contrast label { color: #ffff00; }
+window.pink.contrast button { background-color: #ffff00; }
+window.pink.contrast button label { color: #000000; }
+window.pink.contrast button:focus { outline-color: #00ffff; }
 `;
 
 class App {
@@ -118,74 +138,89 @@ class App {
       save: text => { try { writeFile(PLAYERS, text, 0o600); } catch (e) { /* not saved */ } },
       userSongs: () => (this.userSongs = listUserSongs()).map(f => GLib.path_get_basename(f).replace(AUDIO_FILE, "")),
       canPickSongs: false,
-      userSongPlace: `To add your own songs, put music files in the folder ${MUSIC_DIR}.`
+      userSongPlace: `To add your own songs, put music files in the folder ${MUSIC_DIR}.`,
+      settings, saveSettings: () => { saveSettings(); this.applyLook(); }, askScreenReader: false
     };
     try { GLib.mkdir_with_parents(MUSIC_DIR, 0o755); } catch (e) { /* ignore */ }
     this.game = new NS.Game(host);
-    this.buttons = []; this.entries = [];
+    this.buttons = []; this.entries = []; this.timerId = 0;
 
-    const css = new Gtk.CssProvider();
-    css.load_from_data(CSS);
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+    this.css = new Gtk.CssProvider();
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), this.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+    this.color = null;
     Gtk.Settings.get_default().gtk_label_select_on_focus = false;
 
-    this.win = new Gtk.Window({title: "Pink Rainbows Fantasy", default_width: 860, default_height: 760, border_width: 16});
-    this.win.connect("destroy", () => { this.sound.stopAll(); Gtk.main_quit(); });
+    this.win = new Gtk.Window({title: "Pink Rainbows Fantasy", default_width: 900, default_height: 760});
+    this.win.get_style_context().add_class("pink");
+    this.win.connect("destroy", () => { this.stopTimer(); this.sound.stopAll(); stopVoice(); Gtk.main_quit(); });
     this.win.connect("key-press-event", (_w, ev) => this.onKey(ev));
-    const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 10});
-    this.win.add(box);
-    const title = new Gtk.Label({label: "Pink Rainbows Fantasy", xalign: 0});
-    title.get_style_context().add_class("title");
-    box.pack_start(title, false, false, 0);
-    this.gems = new Gtk.Box({spacing: 6});
-    this.gemLabels = NS.CHAPTERS.map(ch => { const l = new Gtk.Label({label: ch.gem}); l.get_style_context().add_class("gem"); l.get_style_context().add_class(ch.gem); this.gems.pack_start(l, false, false, 0); return l; });
-    box.pack_start(this.gems, false, false, 0);
+    const outer = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 10, margin: 16});
+    this.win.add(outer);
+    this.titleLabel = new Gtk.Label({xalign: 0, wrap: true});
+    this.titleLabel.get_style_context().add_class("title");
+    this.art = new Gtk.Label({justify: Gtk.Justification.CENTER});
+    this.art.get_style_context().add_class("art");
+    this.art.get_accessible().accessible_name = "Picture";
     this.status = new Gtk.Label({xalign: 0, wrap: true});
     this.status.get_style_context().add_class("status");
-    box.pack_start(this.status, false, false, 0);
     this.story = new Gtk.Label({xalign: 0, yalign: 0, wrap: true, selectable: true, can_focus: true});
     this.story.get_style_context().add_class("story");
     this.story.get_accessible().accessible_name = "Story";
-    const storyScroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, min_content_height: 200});
-    storyScroll.add(this.story);
-    box.pack_start(storyScroll, true, true, 0);
+    this.timerBar = new Gtk.ProgressBar({show_text: true, no_show_all: true});
     this.choices = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
     this.choices.get_accessible().accessible_name = "Choices";
-    this.choiceScroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, min_content_height: 240});
-    this.choiceScroll.add(this.choices);
-    box.pack_start(this.choiceScroll, true, true, 0);
-
-    const row1 = new Gtk.Box({spacing: 10}), row2 = new Gtk.Box({spacing: 10});
-    const read = new Gtk.Button({label: "Read aloud"});
-    read.connect("clicked", () => say(`${this.status.get_text()} ${this.story.get_text()}`, true));
-    const stop = new Gtk.Button({label: "Stop voice and music"});
-    stop.connect("clicked", () => { stopVoice(); this.sound.stopMusic(); });
-    row1.pack_start(read, false, false, 0); row1.pack_start(stop, false, false, 0);
-    const check = (label, key, after) => {
-      const c = new Gtk.CheckButton({label, active: settings[key]});
-      c.connect("toggled", () => { settings[key] = c.get_active(); saveSettings(); if (after) after(); });
-      return c;
-    };
-    row1.pack_start(check("Sound effects", "sounds"), false, false, 0);
-    row1.pack_start(check("Extra large text", "big", () => this.applyBig()), false, false, 0);
-    row2.pack_start(check("Game reads every new scene (for play without a screen reader)", "voice"), false, false, 0);
-    box.pack_start(row1, false, false, 0); box.pack_start(row2, false, false, 0);
-    const slider = (label, key, after) => {
-      const r = new Gtk.Box({spacing: 8}), l = new Gtk.Label({label, xalign: 0});
-      const s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5);
-      s.set_value(settings[key]); s.set_hexpand(true); s.get_accessible().accessible_name = label; l.set_mnemonic_widget(s);
-      s.connect("value-changed", () => { settings[key] = Math.round(s.get_value()); saveSettings(); if (after) after(); });
-      r.pack_start(l, false, false, 0); r.pack_start(s, true, true, 0);
-      return r;
-    };
-    box.pack_start(slider("Sound effects volume", "effects"), false, false, 0);
-    box.pack_start(slider("Music volume", "music", () => this.sound.setMusicVolume()), false, false, 0);
-    this.applyBig();
+    const inner = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 12});
+    inner.pack_start(this.story, false, false, 0);
+    inner.pack_start(this.timerBar, false, false, 0);
+    inner.pack_start(this.choices, false, false, 0);
+    this.scroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, vexpand: true});
+    this.scroll.add(inner);
+    // The button bar, like Thunder Ridge Heroes.
+    const bar = new Gtk.Box({spacing: 8});
+    bar.get_style_context().add_class("bar");
+    bar.get_accessible().accessible_name = "Game buttons";
+    const barButton = (label, fn) => { const b = Gtk.Button.new_with_mnemonic(label); b.connect("clicked", fn); bar.pack_start(b, false, false, 0); return b; };
+    this.againBtn = barButton("Hear _again (R)", () => this.hearAgain());
+    this.menuBtn = barButton("_Menu (Escape)", () => this.toMenu());
+    this.helpBtn = barButton("_Help (F1)", () => this.draw(this.game.helpContents()));
+    this.setBtn = barButton("_Settings", () => this.draw(this.game.settingsMenu()));
+    outer.pack_start(this.titleLabel, false, false, 0);
+    outer.pack_start(this.art, false, false, 0);
+    outer.pack_start(this.status, false, false, 0);
+    outer.pack_start(this.scroll, true, true, 0);
+    outer.pack_end(bar, false, false, 0);
+    this.applyLook();
     this.win.show_all();
     this.draw(this.game.scene);
   }
-  applyBig() { const c = this.win.get_style_context(); if (settings.big) c.add_class("big"); else c.remove_class("big"); }
+  applyLook() {
+    const c = this.win.get_style_context();
+    if (settings.big) c.add_class("large"); else c.remove_class("large");
+    if (settings.contrast) c.add_class("contrast"); else c.remove_class("contrast");
+  }
+  setColor(color) {
+    if (!color || color === this.color) return;
+    this.color = color;
+    this.css.load_from_data(`@define-color bg ${color};\n` + CSS);
+  }
+  stopTimer() { if (this.timerId) GLib.source_remove(this.timerId); this.timerId = 0; this.timerBar.hide(); }
+  startTimer(secs) {
+    let left = secs * 10;
+    this.timerBar.set_fraction(1); this.timerBar.set_text(`${secs} seconds`); this.timerBar.show();
+    this.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+      left--;
+      this.timerBar.set_fraction(Math.max(0, left / (secs * 10)));
+      if (left % 10 === 0) this.timerBar.set_text(`${left / 10} seconds`);
+      if (left <= 0) { this.timerId = 0; this.timerBar.hide(); this.draw(this.game.timeout()); return GLib.SOURCE_REMOVE; }
+      return GLib.SOURCE_CONTINUE;
+    });
+  }
   draw(scene) {
+    this.stopTimer();
+    this.setColor(scene.color);
+    this.titleLabel.set_text(scene.title);
+    this.win.set_title(scene.title === "Pink Rainbows Fantasy" ? scene.title : `${scene.title} - Pink Rainbows Fantasy`);
+    this.art.set_text(scene.art || "");
     this.status.set_text(scene.status);
     this.story.set_text(scene.text);
     for (const c of this.choices.get_children()) { this.choices.remove(c); c.destroy(); }
@@ -207,33 +242,38 @@ class App {
       this.choices.pack_start(b, false, false, 0);
       return b;
     });
-    NS.CHAPTERS.forEach((ch, k) => {
-      const on = this.game.progress.gems.includes(ch.gem), c = this.gemLabels[k].get_style_context();
-      if (on) c.add_class("on"); else c.remove_class("on");
-      this.gemLabels[k].set_text(on ? `${ch.gem} gem` : ch.gem);
-    });
     this.choices.show_all();
-    this.choiceScroll.get_vadjustment().set_value(0);
+    this.scroll.get_vadjustment().set_value(0);
     if (this.entries.length) {
       this.entries[0].get_accessible().accessible_description = `${scene.status} ${scene.text}`;
       this.entries[0].grab_focus();
     } else { this.story.grab_focus(); this.story.select_region(0, 0); }
     this.sound.play(scene.sound);
     this.sound.playMusic(scene.music, this.userSongs);
-    say(`${scene.status} ${scene.text}`);
+    if (scene.timer) this.startTimer(scene.timer);
+    // Read aloud, like Thunder Ridge Heroes: the words, then every choice with its number.
+    this.spoken = `${scene.status} ${scene.text} ` + scene.choices.map((c, i) => `${i + 1}, ${c}.`).join(" ");
+    say(this.spoken);
   }
   pick(i) {
     this.sound.play("click");
     this.draw(this.game.choose(i, this.entries.map(e => e.get_text())));
   }
+  hearAgain() { this.sound.play(this.game.scene.sound || "page"); this.story.grab_focus(); this.story.select_region(0, 0); say(this.game.scene.text); }
+  toMenu() { stopVoice(); this.draw(this.game.menu()); }
+  announce(text) { this.status.set_text(text); say(text, true); }
   onKey(ev) {
     const key = ev.get_keyval()[1], state = ev.get_state()[1];
     if (key === Gdk.KEY_F1) { this.draw(this.game.helpContents()); return true; }
-    if (key === Gdk.KEY_F2) { this.story.grab_focus(); this.story.select_region(0, 0); return true; }
-    if (key === Gdk.KEY_Escape) { stopVoice(); this.sound.stopMusic(); return true; }
+    if (key === Gdk.KEY_F2) { settings.voice = !settings.voice; saveSettings(); if (!settings.voice) stopVoice(); this.announce("Reading aloud " + (settings.voice ? "on" : "off")); return true; }
+    if (key === Gdk.KEY_F3) { settings.sounds = !settings.sounds; saveSettings(); this.announce("Sound effects " + (settings.sounds ? "on" : "off")); return true; }
+    if (key === Gdk.KEY_F4) { settings.musicOn = !settings.musicOn; saveSettings(); if (!settings.musicOn) this.sound.stopMusic(); this.announce("Music " + (settings.musicOn ? "on" : "off")); return true; }
+    if (key === Gdk.KEY_Escape) { this.toMenu(); return true; }
+    if ((state & Gdk.ModifierType.CONTROL_MASK) && (key === Gdk.KEY_q || key === Gdk.KEY_Q)) { this.win.destroy(); return true; }
     if (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK)) return false;
     const focus = this.win.get_focus();
-    if (focus instanceof Gtk.Entry || focus instanceof Gtk.Scale) return false;
+    if (focus instanceof Gtk.Entry) return false;
+    if (key === Gdk.KEY_r || key === Gdk.KEY_R) { this.hearAgain(); return true; }
     const digit = [Gdk.KEY_0, Gdk.KEY_1, Gdk.KEY_2, Gdk.KEY_3, Gdk.KEY_4, Gdk.KEY_5, Gdk.KEY_6, Gdk.KEY_7, Gdk.KEY_8, Gdk.KEY_9].indexOf(key);
     const pad = [Gdk.KEY_KP_0, Gdk.KEY_KP_1, Gdk.KEY_KP_2, Gdk.KEY_KP_3, Gdk.KEY_KP_4, Gdk.KEY_KP_5, Gdk.KEY_KP_6, Gdk.KEY_KP_7, Gdk.KEY_KP_8, Gdk.KEY_KP_9].indexOf(key);
     const d = digit >= 0 ? digit : pad;
@@ -245,6 +285,6 @@ class App {
 Gtk.init(null);
 const app = new App();
 // For automated tests on a hidden screen: PRF_SELFTEST names a script that drives the app.
-const selftest = GLib.getenv("PRF_SELFTEST");
+const selftest = SELFTEST;
 if (selftest) GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => { (0, eval)(readText(selftest))(app, NS, Gtk, GLib); return false; });
 Gtk.main();

@@ -12,6 +12,16 @@ The Rainbow Bridge has lost its colors! Travel through five lands to win five He
 
 Every character, story, question, sound and song in this game is original.
 
+## In the style of Thunder Ridge Heroes (version 1.3.0)
+
+Pink Rainbows Fantasy now plays, looks and works like Thunder Ridge Heroes, with its own story and characters:
+
+- It starts with Who is playing, and on Windows and Android it first asks whether you use a screen reader.
+- The story is one guided path: Grandmother Willowbelle's fairy tale, the opening, then each land's story, its three activities one after another with a result screen after each, and a Chapter Complete screen with the Heart Gem. Ending pages close the story.
+- Every screen has a big title, a row of pictures and its own color, with large white rounded buttons and a button bar: Hear again (R), Menu (Escape), Help (F1) and Settings.
+- Read aloud reads the words and every numbered choice. F2 turns it on or off, F3 sound effects, F4 music. Settings has the level, read aloud, sound and music with volumes, a timer for the question games, large text and high contrast.
+- The story text is the original, word for word. Stories saved before 1.3.0 carry on in the same land. The look is in `www/look.js`.
+
 ## For ages 4 and up, and grown-ups too
 
 Choose a level on the opening screen. Each player keeps their own level, so a whole family can play together.
@@ -19,6 +29,10 @@ Choose a level on the opening screen. Each player keeps their own level, so a wh
 - **Little Star, ages 4 to 6:** short story text, two choices per question, 3 by 3 mazes, short dances, 3 sticker pairs, simple recipes, two-guest tea tables, and teamwork with two choices. A grown-up can read along.
 - **Explorer, ages 7 to 12:** the full story, three choices per question, and medium mazes and puzzles.
 - **Grown-up Challenge, teens and adults:** real science, nature and fashion history trivia with four choices (rainbow optics, bears, botany, baking chemistry, fashion history), 7 by 7 mazes, long dances, 6 sticker pairs, tricky recipes and four-guest seating puzzles.
+
+## The fairy tale
+
+The story comes with a fairy tale: The Tale of the Rainbow Hearts, told by Grandmother Willowbelle, the old wishing willow at the edge of Cloud Meadow. She tells how the Rainbow Bridge was first made from five Heart Gems, one page before each land, and how the tale ends after the rainbow comes back. Each level has its own telling. Players can skip it, go back a page, or hear the whole tale so far. The tale is in `www/fairytale.js`; the original story text is unchanged.
 
 ## What you can do
 
@@ -44,7 +58,7 @@ Choose a level on the opening screen. Each player keeps their own level, so a wh
 - Windows: `windows/make-zip.sh` makes `build/PinkRainbowsFantasy-Windows.zip`.
 - Android: `cd mobile/android && nix-shell sdk.nix --run ./build.sh` makes `build/PinkRainbowsFantasy.apk`. It is debug signed.
 
-All three versions share the game in `www/`: `content.js` holds the story, `activities.js` the activities, `engine.js` the story flow and saving, and `sounds.js` the sounds and music. The Linux app (`linux/main.js`) and the web app (`www/app.js`) only draw the screens.
+All three versions share the game in `www/`: `content.js` holds the story, `fairytale.js` the fairy tale, `activities.js` the activities, `engine.js` the story flow and saving, and `sounds.js` the sounds and music. The Linux app (`linux/main.js`) and the web app (`www/app.js`) only draw the screens.
 
 ## Tests
 

@@ -58,6 +58,8 @@ class Trivia extends Activity {
       (this.passed ? "You passed!" : "You need three to pass. Try again with new questions."));
   }
   stars() { return !this.passed ? 0 : this.score === 5 ? 3 : this.score === 4 ? 2 : 1; }
+  // For the Thunder Ridge Heroes timer: the answer given when time runs out (a wrong one).
+  wrongChoice() { const q = this.questions[this.round]; return (q[2] + 1) % q[1].length; }
 }
 
 /* ---------- Mazes ---------- */
@@ -181,6 +183,7 @@ class Team extends Activity {
     return this.finish(`Yes! ${right} The team did it together, with ${plural(this.mistakes, "do-over")}.`);
   }
   stars() { return !this.done ? 0 : this.mistakes === 0 ? 3 : this.mistakes <= 2 ? 2 : 1; }
+  wrongChoice() { const st = this.steps[this.round]; return (st[2] + 1) % st[1].length; }
 }
 
 /* ---------- Fun Corner ---------- */

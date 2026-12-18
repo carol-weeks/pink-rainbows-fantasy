@@ -4,10 +4,12 @@
 // The Linux (GTK3) and web (Windows, Android) apps only draw scenes and pass choices back,
 // so all three versions behave exactly the same.
 //
-// A scene is {status, text, choices: [label...], fields: [[label, secret]...], sound, music, request}.
+// A scene is {title, art, color, status, text, choices: [label...], fields: [[label, secret]...], sound, music,
+//   request, timer, kind}. Title, art and color give every screen the Thunder Ridge Heroes look (www/look.js).
 //   music: undefined = keep playing, null = stop, "song_unicorn" etc., or {user: index} for the player's own song.
 //   request: "pickSong" asks the web app to open a file picker.
-// host = {load(): string|null, save(text), userSongs(): [names], canPickSongs: bool, userSongPlace: text}
+// host = {load(): string|null, save(text), userSongs(): [names], canPickSongs: bool, userSongPlace: text,
+//         settings: the device settings object, saveSettings(), askScreenReader: bool (first start on Windows and Android)}
 "use strict";
 
 /* ---------- SHA-256 (small, for password locks; not for real secrets) ---------- */
@@ -51,11 +53,17 @@ function hashPassword(password, salt) {
 
 const MIN_PASSWORD = 4, MAX_NAME = 24;
 const GEM_ORDER = CHAPTERS.map(c => c.gem);
+// Device settings, the same on every version, like Thunder Ridge Heroes.
+const SETTINGS_DEFAULTS = {sounds: true, effects: 70, musicOn: true, music: 60, voice: false, timer: 0, big: false, contrast: false};
+const TIMERS = [["off", 0], ["relaxed, 20 seconds", 20], ["fast, 8 seconds", 8]];
+const PRAISE = ["Yes!", "Great!", "Wonderful!", "Sparkly!", "Super!", "Hooray!"];
 
 class Game {
   constructor(host, rng) {
     this.host = host;
     this.rng = rng || new Rng();
+    this.settings = host.settings || Object.assign({}, SETTINGS_DEFAULTS);
+    for (const [k, v] of Object.entries(SETTINGS_DEFAULTS)) if (typeof this.settings[k] !== typeof v) this.settings[k] = v;
     this.data = {version: 1, last: null, players: {}};
     try {
       const loaded = JSON.parse(host.load() || "null");
@@ -64,13 +72,38 @@ class Game {
     this.player = null;
     this.tries = 0;
     this.level = "explorer";
+    this.notice = "";
     this.resetStory();
     this.best = {}; this.closet = [];
-    this.title();
+    if (host.askScreenReader) this.firstRun(); else this.whoIsPlaying();
   }
 
   /* ----- state ----- */
-  resetStory() { this.progress = {chapter: 0, done: {}, gems: [], started: false, finished: false, seen: {}}; }
+  resetStory() {
+    this.progress = {stage: "new", chapter: 0, step: 0, done: {}, gems: [], started: false, finished: false, seen: {},
+      taleOpeningDone: false, talesHeard: [], talePage: 0, endPage: 0};
+  }
+  // Stories saved before this version: carry on in the same land, at the first activity not yet done.
+  fixProgress() {
+    const p = this.progress;
+    if (typeof p.taleOpeningDone !== "boolean") p.taleOpeningDone = Boolean(p.started);
+    if (!Array.isArray(p.talesHeard)) p.talesHeard = Object.keys(p.seen || {}).filter(id => FAIRY_TALE.chapters[id]);
+    p.talePage = Math.max(0, Number(p.talePage) || 0);
+    p.done = p.done || {}; p.gems = Array.isArray(p.gems) ? p.gems : []; p.seen = p.seen || {};
+    p.chapter = Math.max(0, Math.min(CHAPTERS.length, Number(p.chapter) || 0));
+    if (!["new", "tale", "opening", "intro", "games", "outro", "ending"].includes(p.stage)) {
+      if (p.finished) p.stage = "ending";
+      else if (!p.started) p.stage = "new";
+      else if (p.chapter >= CHAPTERS.length) p.stage = "ending";
+      else {
+        const done = p.done[CHAPTERS[p.chapter].id] || [];
+        p.step = [0, 1, 2].find(k => !done.includes(k));
+        if (p.step === undefined) { p.step = 3; p.stage = "outro"; } else p.stage = done.length ? "games" : "intro";
+      }
+    }
+    p.step = Math.max(0, Number(p.step) || 0);
+    p.endPage = Math.max(0, Number(p.endPage) || 0);
+  }
   hasStory() { return this.progress.started; }
   totalStars() { return Object.values(this.best).reduce((a, b) => a + b, 0); }
   starsText(n) { return !n ? "no stars yet" : `${n} star${n === 1 ? "" : "s"}`; }
@@ -86,210 +119,332 @@ class Game {
     this.writeAll();
   }
   writeAll() { try { this.host.save(JSON.stringify(this.data)); } catch (e) { /* storage full or unavailable */ } }
+  saveSettings() { if (this.host.saveSettings) this.host.saveSettings(); }
 
   /* ----- scene building ----- */
-  show(status, text, choices, extra) {
+  // look: a key of LOOK, a land id, or an object {title, art, color}.
+  show(look, status, text, choices, extra) {
+    const base = typeof look === "string" ? (LOOK[look] || (LOOK.lands[look] && Object.assign({title: CHAPTERS.find(c => c.id === look).land}, LOOK.lands[look])) || LOOK.home) : look;
+    // A notice (such as "Your saved story is loaded") waits for the next screen that is not a fairy tale page.
+    if (this.notice && !(extra && extra.keepNotice)) { text = this.notice + "\n\n" + text; this.notice = ""; }
     this.actions = choices.map(c => c[1]);
-    this.scene = Object.assign({status, text, choices: choices.map(c => c[0]), fields: []}, extra || {});
+    this.scene = Object.assign({title: base.title, art: base.art, color: base.color, status, text,
+      choices: choices.map(c => c[0]), fields: [], timer: 0, kind: "page"}, extra || {});
     this.save();
     return this.scene;
   }
+  landLook(ci, title) { const ch = CHAPTERS[ci]; return Object.assign({title: title || `Land ${ci + 1}: ${ch.land}`}, LOOK.lands[ch.id]); }
   choose(i, values) {
     const act = this.actions && this.actions[i];
     if (act) act(values || []);
     return this.scene;
   }
-
-  /* ----- title and story ----- */
-  title() {
-    const who = this.player ? `Signed in as ${this.player}. Your progress saves by itself.` : "Playing as a guest. Choose Sign in and save progress to keep your game.";
-    const choices = [];
-    if (this.hasStory() && !this.progress.finished) choices.push(["Continue my story", () => this.hub()]);
-    choices.push([this.hasStory() ? "Start a new story" : "Begin the adventure", () => { this.resetStory(); this.storyIntro(); }]);
-    const lv = LEVELS[this.level];
-    choices.push([`Level: ${lv.name}, ${lv.ages}. Change level`, () => this.levelMenu()]);
-    choices.push(["Fun Corner", () => this.funCorner()], ["Song Room", () => this.songRoom()],
-      [this.player ? `Player: ${this.player}. Switch player or sign out` : "Sign in and save progress", () => this.account()],
-      ["My scores", () => this.myScores()], ["Help", () => this.helpContents()]);
-    return this.show(`${STORY.title}. ${who}`,
-      "Welcome to Pink Rainbows Fantasy! Pink fluffy unicorns, cuddly bear cubs, a strawberry baker and a fashion designer doll need your help to bring back the rainbow. It is for ages 4 and up, and grown-ups too: choose your level. Then choose Begin the adventure to start the story, or visit the Fun Corner for dress-up, dancing and more. Press F1 for help with keys.",
-      choices, {music: null});
+  // The Menu button and Escape, like Thunder Ridge Heroes.
+  menu() { return this.player || this.guest ? this.title() : this.whoIsPlaying(); }
+  // Time ran out in a timed question (Settings, Timer).
+  timeout() {
+    if (!this.act || this.act.done || !this.act.wrongChoice || this.scene.kind !== "round") return this.scene;
+    this.slow = true;
+    return this.answer(this.act.wrongChoice());
   }
-  levelMenu() {
+
+  /* ----- first start and who is playing ----- */
+  firstRun() {
+    return this.show("first", "Welcome to Pink Rainbows Fantasy!", "Welcome to Pink Rainbows Fantasy! Do you use a screen reader, like TalkBack, Narrator or NVDA?", [
+      ["Yes, I use a screen reader. The game will not read aloud by itself.", () => { this.settings.voice = false; this.saveSettings(); this.whoIsPlaying(); }],
+      ["No. Please read everything aloud.", () => { this.settings.voice = true; this.saveSettings(); this.whoIsPlaying(); }]], {music: null});
+  }
+  whoIsPlaying() {
+    this.guest = false;
+    const names = this.names();
+    const choices = names.map(n => [`${n}${this.data.players[n].hash ? " (password)" : ""}, ${this.starsText(Object.values(this.data.players[n].best || {}).reduce((a, b) => a + b, 0))}`, () => this.choosePlayer(n)]);
+    choices.push(["New player", () => this.newPlayerForm()], ["Play as a guest (not saved)", () => { this.guest = true; this.title(); }]);
+    return this.show("who", "Who is playing?", "Welcome to Pink Rainbows Fantasy! Who is playing? " + (names.length ? "Pick your name, make a new player, or play as a guest." : "Make a new player so your story and stars are saved, or play as a guest."), choices, {music: null});
+  }
+
+  /* ----- the menu ----- */
+  title() {
+    const st = this.progress, who = this.player || "friend";
+    const choices = [];
+    if (st.finished) choices.push(["Play the story again", () => this.startStory()]);
+    else choices.push([this.hasStory() ? "Continue the story" : "Start the story", () => this.hasStory() ? this.resumeStory() : this.startStory()]);
+    if (this.hasStory() && !st.finished) choices.push(["Start the story over", () => this.startStory()]);
+    choices.push(["Play any mini game", () => this.funCorner()], ["Song Room", () => this.songRoom()], ["My scores", () => this.myScores()],
+      ["How to play", () => this.helpContents()], ["Settings", () => this.settingsMenu()],
+      [this.player ? "Switch player" : "Sign in or make a player", () => { this.signOut(); this.whoIsPlaying(); }]);
+    const where = st.finished ? "You brought back the rainbow!" : this.hasStory() && st.chapter < CHAPTERS.length ? `You are in land ${st.chapter + 1} of 5: ${CHAPTERS[st.chapter].land}.` : "A new adventure is waiting.";
+    const lv = LEVELS[this.level];
+    return this.show("home", this.player ? `Signed in as ${this.player}. Your progress saves by itself.` : "Playing as a guest. Your game is not saved.",
+      `Welcome, ${who}! ${where} ${this.gemsText()}You have ${this.starsText(this.totalStars())}. Level: ${lv.name}, ${lv.ages}.`, choices, {music: null});
+  }
+  levelMenu(back) {
+    back = back || (() => this.settingsMenu());
     const choices = Object.entries(LEVELS).map(([id, lv]) => [`${lv.name}, ${lv.ages}${id === this.level ? " (chosen)" : ""}`, () => {
       this.level = id;
-      this.show(`Level: ${lv.name}.`, `You chose ${lv.name}, for ${lv.ages}: ${lv.about} Every activity now uses this level. You can change it at any time.`,
-        [["Back to the start", () => this.title()]], {sound: "sparkle"});
+      this.notice = `You chose ${lv.name}, for ${lv.ages}: ${lv.about}`;
+      back();
+      this.scene.sound = "sparkle";
     }]);
-    choices.push(["Back to the start", () => this.title()]);
-    return this.show("Choose a level.", "Choose the level that fits the player. Each player keeps their own level.\n" +
+    choices.push(["Back", back]);
+    return this.show("level", "Choose a level.", "Choose the level that fits the player. Each player keeps their own level.\n" +
       Object.values(LEVELS).map(lv => `${lv.name}, ${lv.ages}: ${lv.about}`).join("\n"), choices);
   }
-  storyIntro() {
+
+  /* ----- the story, step by step like Thunder Ridge Heroes ----- */
+  startStory() {
+    const finishedBefore = this.progress.finished;
+    this.resetStory();
     this.progress.started = true;
-    return this.show("The story begins.", this.level === "little" ? STORY.shortIntro : STORY.intro, [["Set off for Cloud Meadow", () => this.hub()], ["Back to the start", () => this.title()]], {sound: "sparkle"});
+    this.progress.stage = "tale";
+    if (finishedBefore) this.progress.finished = false;
+    return this.taleOpening(0);
   }
-  gemsText() {
-    return this.progress.gems.length ? `Heart Gems: ${this.progress.gems.join(", ")}. ` : "No Heart Gems yet. ";
+  resumeStory() {
+    const p = this.progress;
+    if (p.stage === "new") return this.startStory();
+    if (p.stage === "tale") return this.taleOpening(p.talePage);
+    if (p.stage === "opening") return this.storyIntro();
+    if (p.stage === "charm") return this.chapterIntro();
+    if (p.stage === "games") return this.activityIntro();
+    if (p.stage === "outro") return this.chapterComplete();
+    if (p.stage === "ending") return this.endingPage(p.endPage);
+    return this.chapterIntro();
   }
-  hub() {
-    const ci = this.progress.chapter;
-    if (ci >= CHAPTERS.length || this.progress.finished) return this.ending();
-    const ch = CHAPTERS[ci], done = this.progress.done[ch.id] || [];
-    const first = !this.progress.seen[ch.id];
-    this.progress.seen[ch.id] = true;
-    const choices = ch.activities.map((a, k) => {
-      const key = storyActivityKey(ci, k);
-      const label = done.includes(k) ? `${a.title} (done, best ${this.starsText(this.best[key] || 0)})` : a.title;
-      return [label, () => this.startActivity(makeStoryActivity(ci, k, this.rng, this.level), {story: true, chapter: ci, index: k, key})];
-    });
-    choices.push(["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
-    const left = ch.activities.length - done.length;
-    const text = (first ? (this.level === "little" ? ch.short : ch.intro) + "\n\n" : `You are in ${ch.land}. `) +
-      `To win the ${cap(ch.gem)} Heart Gem, finish all three activities. ${left === 3 ? "None are done yet." : `${left} still to do.`}`;
-    return this.show(`Land ${ci + 1} of 5: ${ch.land}. ${this.gemsText()}`, text, choices, {sound: first ? "chime" : undefined, music: null});
+  hub() { return this.resumeStory(); }
+  storyIntro() {
+    this.progress.stage = "opening";
+    return this.show("opening", "The story begins.", this.level === "little" ? STORY.shortIntro : STORY.intro,
+      [[`Set off for ${CHAPTERS[0].land}`, () => { this.progress.chapter = 0; this.progress.step = 0; this.chapterIntro(); }], ["Back to the menu", () => this.title()]], {sound: "sparkle"});
   }
-  winGem(ci) {
+  gemsText() { return this.progress.gems.length ? `Heart Gems: ${this.progress.gems.join(", ")}. ` : "No Heart Gems yet. "; }
+  chapterIntro() {
+    const p = this.progress, ci = p.chapter;
+    if (ci >= CHAPTERS.length) return this.endingPage(0);
     const ch = CHAPTERS[ci];
-    if (!this.progress.gems.includes(ch.gem)) this.progress.gems.push(ch.gem);
-    this.progress.chapter = ci + 1;
-    if (ci === CHAPTERS.length - 1) return this.ending();
-    return this.show(`You won the ${cap(ch.gem)} Heart Gem!`, ch.outro + `\n\nNext stop: ${CHAPTERS[ci + 1].land}.`,
-      [[`Travel to ${CHAPTERS[ci + 1].land}`, () => this.hub()], ["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]], {sound: "gem"});
+    if (!p.talesHeard.includes(ch.id) && FAIRY_TALE.chapters[ch.id]) return this.taleChapter();
+    p.stage = "intro"; p.step = 0; p.seen[ch.id] = true;
+    const a = ch.activities[0];
+    return this.show(this.landLook(ci), `Land ${ci + 1} of 5: ${ch.land}. ${this.gemsText()}`,
+      (this.level === "little" ? ch.short : ch.intro) + `\n\nTo win the ${cap(ch.gem)} Heart Gem, finish all three activities.`,
+      [[`Start: ${a.title}`, () => { p.stage = "games"; p.step = 0; this.activityIntro(); }],
+       [`Hear ${FAIRY_TALE.title} so far`, () => this.taleSoFar(() => this.chapterIntro())], ["Back to the menu", () => this.title()]],
+      {sound: "chime", music: null});
   }
-  ending() {
-    this.progress.finished = true;
-    return this.show("The rainbow is back! The end.", STORY.ending + "\n\nThank you for playing Pink Rainbows Fantasy!",
-      [["Dance Party", () => this.startFun(FUN_GAMES.findIndex(g => g.key === "dance"))], ["Song Room", () => this.songRoom()],
-       ["Start a new story", () => { this.resetStory(); this.storyIntro(); }], ["Back to the start", () => this.title()]],
-      {sound: "fanfare", music: "song_unicorn"});
+  activityIntro() {
+    const p = this.progress, ci = p.chapter, k = p.step, ch = CHAPTERS[ci];
+    if (k >= ch.activities.length) return this.chapterComplete();
+    const a = ch.activities[k], key = storyActivityKey(ci, k), best = this.best[key] || 0;
+    const act = makeStoryActivity(ci, k, this.rng, this.level);
+    return this.show(this.landLook(ci, a.title), `${ch.land}, activity ${k + 1} of 3.`,
+      act.rules + (best ? ` Your best: ${best} of 3 stars.` : ""),
+      [[`Play ${a.title}`, () => this.startActivity(act, {story: true, chapter: ci, index: k, key})], ["Back to the menu", () => this.title()]]);
+  }
+  nextInStory() {
+    const p = this.progress, ch = CHAPTERS[p.chapter];
+    p.done[ch.id] = p.done[ch.id] || [];
+    if (!p.done[ch.id].includes(p.step)) p.done[ch.id].push(p.step);
+    p.step++;
+    if (p.step < ch.activities.length) { p.stage = "games"; return this.activityIntro(); }
+    return this.chapterComplete();
+  }
+  chapterComplete() {
+    const p = this.progress, ci = p.chapter, ch = CHAPTERS[ci];
+    p.stage = "outro";
+    if (!p.gems.includes(ch.gem)) p.gems.push(ch.gem);
+    const last = ci >= CHAPTERS.length - 1;
+    if (last) { p.stage = "ending"; p.endPage = 0; return this.endingPage(0); }
+    return this.show(this.landLook(ci, `${ch.land}: Chapter Complete!`), `You won the ${cap(ch.gem)} Heart Gem!`,
+      ch.outro + `\n\nNext stop: ${CHAPTERS[ci + 1].land}.`,
+      [["Next chapter", () => { p.chapter = ci + 1; p.step = 0; this.chapterIntro(); }], ["Back to the menu", () => this.title()]],
+      {sound: "gem", art: "🏅 " + LOOK.lands[ch.id].art});
+  }
+  winGem(ci) { return this.chapterComplete(); }
+  // The ending: the story's own ending, then Grandmother Willowbelle closes the fairy tale.
+  endingPages() { return [STORY.ending + "\n\nThank you for playing Pink Rainbows Fantasy!"].concat(FAIRY_TALE.ending[this.taleLevel()].map(t => this.taleFill(t))); }
+  endingPage(page) {
+    const p = this.progress, pages = this.endingPages();
+    page = Math.max(0, Math.min(page, pages.length - 1));
+    p.stage = "ending"; p.endPage = page; p.chapter = CHAPTERS.length;
+    if (!p.gems.includes("gold")) p.gems.push("gold");
+    const last = page === pages.length - 1;
+    const choices = last ? [["Back to the menu", () => { p.finished = true; this.title(); }], ["Dance Party", () => { p.finished = true; this.startFun(FUN_GAMES.findIndex(g => g.key === "dance")); }]]
+      : [["Next", () => this.endingPage(page + 1)]];
+    if (page > 0) choices.push(["Previous page", () => this.endingPage(page - 1)]);
+    if (last) p.finished = true;
+    return this.show(last ? "finale" : "ending", page === 0 ? "The rainbow is back! The end." : `The end of ${FAIRY_TALE.title}. Page ${page} of ${pages.length - 1}.`,
+      pages[page], choices, page === 0 ? {sound: "fanfare", music: this.settings.musicOn ? "song_unicorn" : null} : {sound: last ? "chime" : "page"});
+  }
+  ending() { return this.endingPage(0); }
+
+  /* ----- the fairy tale (www/fairytale.js), told by Grandmother Willowbelle ----- */
+  taleLevel() { return FAIRY_TALE.opening[this.level] ? this.level : "explorer"; }
+  taleFill(text) { return text.split("{name}").join(this.player || (this.level === "little" ? "little star" : "my friend")); }
+  taleOpening(page) {
+    const pages = FAIRY_TALE.opening[this.taleLevel()];
+    page = Math.min(Math.max(0, page), pages.length - 1);
+    this.progress.started = true; this.progress.stage = "tale";
+    this.progress.talePage = page;
+    const last = page === pages.length - 1;
+    const choices = [[last ? "Begin the adventure" : "Next page of the fairy tale", () => last ? this.endTaleOpening() : this.taleOpening(page + 1)]];
+    if (page > 0) choices.push(["Previous page", () => this.taleOpening(page - 1)]);
+    choices.push(["Skip the fairy tale and begin the adventure", () => this.endTaleOpening()], ["Back to the menu", () => this.title()]);
+    return this.show("tale", `${FAIRY_TALE.title}, told by ${FAIRY_TALE.teller}. Page ${page + 1} of ${pages.length}.`, this.taleFill(pages[page]), choices,
+      {sound: page === 0 ? "sparkle" : "page", music: null});
+  }
+  endTaleOpening() {
+    this.progress.taleOpeningDone = true;
+    this.progress.talePage = 0;
+    return this.storyIntro();
+  }
+  taleChapter() {
+    const ci = this.progress.chapter, ch = CHAPTERS[ci];
+    const goOn = () => { if (!this.progress.talesHeard.includes(ch.id)) this.progress.talesHeard.push(ch.id); this.chapterIntro(); };
+    return this.show("tale", `${FAIRY_TALE.title}, before land ${ci + 1}: ${ch.land}.`, this.taleFill(FAIRY_TALE.chapters[ch.id][this.taleLevel()]),
+      [[`Go on to ${ch.land}`, goOn], [`Hear ${FAIRY_TALE.title} so far`, () => this.taleSoFar(() => this.taleChapter())], ["Back to the menu", () => this.title()]],
+      {sound: "page", music: null, keepNotice: true});
+  }
+  taleSoFar(back) {
+    const lvl = this.taleLevel(), parts = FAIRY_TALE.opening[lvl].slice();
+    const heard = CHAPTERS.filter((c, i) => FAIRY_TALE.chapters[c.id] && (this.progress.talesHeard.includes(c.id) || i === this.progress.chapter));
+    heard.forEach(c => parts.push(FAIRY_TALE.chapters[c.id][lvl]));
+    if (this.progress.finished) FAIRY_TALE.ending[lvl].forEach(t => parts.push(t));
+    return this.show("tale", `${FAIRY_TALE.title}: the tale so far.`, this.taleFill(parts.join("\n\n")), [["Back", back]]);
   }
 
   /* ----- running any activity ----- */
   startActivity(act, info) {
     this.act = act; this.info = info;
+    this.info.firstTurn = true;
     return this.turn(act.rules, "page");
+  }
+  actLook() {
+    if (this.info.story) return this.landLook(this.info.chapter, this.act.title);
+    return Object.assign({}, LOOK.fun, {title: this.act.title});
   }
   turn(before, sound) {
     const act = this.act;
     const choices = act.options().map((label, i) => [label, () => this.answer(i)]);
-    choices.push(["Hear the rules again", () => this.turn(act.rules)], ["Leave this activity", () => this.leave()]);
-    const extra = {sound};
-    if (this.info.music && this.info.firstTurn !== false) { extra.music = this.rng.choice(SONGS).tune; this.info.firstTurn = false; }
-    return this.show(act.title + ".", `${before}\n\n${act.prompt()}`, choices, extra);
+    choices.push(["Hear the rules again", () => this.turn(act.rules)]);
+    const extra = {sound, kind: "round"};
+    if (this.info.music && this.info.firstTurn && this.settings.musicOn) extra.music = this.rng.choice(SONGS).tune;
+    this.info.firstTurn = false;
+    const secs = act.wrongChoice ? [0, 20, 8][this.settings.timer | 0] || 0 : 0;
+    if (secs) extra.timer = Math.round(secs * (this.level === "little" ? 1.5 : 1));
+    return this.show(this.actLook(), act.title + ".", `${before}\n\n${act.prompt()}`, choices, extra);
   }
   answer(i) {
     const act = this.act, r = act.choose(i);
+    if (this.slow) { r.text = "Too slow! " + r.text; this.slow = false; }
     if (!act.done) return this.turn(r.text, r.sound);
-    const stars = act.stars(), key = this.info.key;
-    let record = "";
-    if (stars > (this.best[key] || 0)) { this.best[key] = stars; record = " That is your best ever!"; }
+    const stars = act.stars(), key = this.info.key, old = this.best[key] || 0;
+    if (stars > old) this.best[key] = stars;
+    const words = stars === 3 ? "Amazing! Perfectly sparkly!" : stars === 2 ? "Great job!" : stars === 1 ? "Good try! You earned a star." : "No stars this time. Friends never give up!";
     const choices = [];
-    let status = `${act.title} finished. ${this.starsText(stars)}.`;
-    let text = `${r.text}\n\nYou earned ${this.starsText(stars)} out of 3.${record}`;
     if (this.info.story) {
-      const ch = CHAPTERS[this.info.chapter];
-      if (act.passed) {
-        const done = this.progress.done[ch.id] = this.progress.done[ch.id] || [];
-        if (!done.includes(this.info.index)) done.push(this.info.index);
-        if (done.length === ch.activities.length && !this.progress.gems.includes(ch.gem) && this.progress.chapter === this.info.chapter) {
-          choices.push([`Claim the ${cap(ch.gem)} Heart Gem`, () => this.winGem(this.info.chapter)]);
-        } else choices.push([`Back to ${ch.land}`, () => this.hub()]);
-      } else choices.push(["Try again", () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng, this.level), this.info)], [`Back to ${ch.land}`, () => this.hub()]);
-      if (act.passed) choices.push(["Play it again", () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng, this.level), Object.assign({}, this.info))]);
+      const again = () => this.startActivity(makeStoryActivity(this.info.chapter, this.info.index, this.rng, this.level), Object.assign({}, this.info));
+      if (act.passed) choices.push(["Go on with the story", () => this.nextInStory()], ["Play again", again]);
+      else choices.push(["Try again", again], ["Go on anyway", () => this.nextInStory()]);
     } else {
       if (act instanceof DressUp) {
         const look = `${cap(act.themeName)}: ${act.description}`;
         choices.push(["Save this look to my closet", () => {
           this.closet.unshift(look);
           this.closet = this.closet.slice(0, 20);
-          this.show("Saved to your closet.", `Your look is in your closet. ${this.player ? "" : "Sign in to keep your closet after you close the game."}`,
-            [["Dress up again", () => this.startFun(this.info.fun)], ["Fun Corner", () => this.funCorner()]], {sound: "sparkle"});
+          this.show("closet", "Saved to your closet.", `Your look is in your closet. ${this.player ? "" : "Sign in to keep your closet after you close the game."}`,
+            [["Dress up again", () => this.startFun(this.info.fun)], ["Back to the game list", () => this.funCorner()]], {sound: "sparkle"});
         }]);
       }
-      choices.push(["Play again", () => this.info.fun !== undefined ? this.startFun(this.info.fun) : this.startActivity(this.info.again(), this.info)],
-        ["Fun Corner", () => this.funCorner()]);
+      choices.push(["Play again", () => this.info.fun !== undefined ? this.startFun(this.info.fun) : this.startActivity(this.info.again(), Object.assign({}, this.info))],
+        ["Back to the game list", () => this.funCorner()]);
     }
-    choices.push(["Back to the start", () => this.title()]);
-    return this.show(status, text, choices, {sound: r.sound, music: this.info.music ? null : undefined});
+    choices.push(["Back to the menu", () => this.title()]);
+    const look = Object.assign({}, this.actLook(), {title: `${act.title}: ${stars} star${stars === 1 ? "" : "s"}`, art: "⭐".repeat(stars) || "💖"});
+    return this.show(look, `${act.title} finished. ${this.starsText(stars)}.`,
+      `${r.text}\n\n${words} You earned ${stars} of 3 stars.${stars > old && old > 0 ? " That is a new best!" : ""}${this.best[key] ? ` Your best is ${this.best[key]} of 3.` : ""}`,
+      choices, {sound: r.sound, music: this.info.music ? null : undefined, kind: "result"});
   }
-  leave() {
-    if (this.info.story) return this.hub();
-    return this.funCorner();
-  }
+  leave() { return this.title(); }
 
-  /* ----- Fun Corner ----- */
+  /* ----- Play any mini game (the Fun Corner) ----- */
   funCorner() {
-    const choices = FUN_GAMES.map((g, i) => [`${g.title}: ${g.about}. Best: ${this.starsText(this.best["fun-" + g.key] || 0)}`, () => this.startFun(i)]);
-    choices.push(["Replay a story activity", () => this.replayList()], ["Song Room", () => this.songRoom()],
-      ["My closet", () => this.showCloset()], [this.hasStory() && !this.progress.finished ? "Back to my story" : "Back to the start", () => this.hasStory() && !this.progress.finished ? this.hub() : this.title()]);
-    return this.show("Fun Corner.", "Welcome to the Fun Corner! Play any of these, as often as you like. Your best stars are saved when you are signed in.", choices, {music: null});
+    const choices = FUN_GAMES.map((g, i) => [`${g.title}: ${g.about}. ${this.starsLabel(this.best["fun-" + g.key])}`, () => this.startFun(i)]);
+    CHAPTERS.forEach((ch, ci) => ch.activities.forEach((a, k) => {
+      const key = storyActivityKey(ci, k);
+      choices.push([`${ch.land}: ${a.title}. ${this.starsLabel(this.best[key])}`,
+        () => this.startActivity(makeStoryActivity(ci, k, this.rng, this.level), {key, again: () => makeStoryActivity(ci, k, this.rng, this.level)})]);
+    }));
+    choices.push(["My closet", () => this.showCloset()], ["Back to the menu", () => this.title()]);
+    const total = FUN_GAMES.length + CHAPTERS.length * 3;
+    return this.show("fun", "Play any mini game.", `Pick one of the ${total} games: the Fun Corner games, and every trivia, maze and teamwork game from the story. Playing them here does not change your story. You have ${this.starsText(this.totalStars())}.`, choices, {music: null});
   }
+  starsLabel(n) { return n ? `${n} ${n === 1 ? "star" : "stars"}` : "not played yet"; }
   startFun(i) {
     const g = FUN_GAMES[i];
     return this.startActivity(g.make(this.rng, this.level), {fun: i, key: "fun-" + g.key, music: Boolean(g.music)});
   }
-  replayList() {
-    const choices = [];
-    CHAPTERS.forEach((ch, ci) => ch.activities.forEach((a, k) => {
-      const key = storyActivityKey(ci, k);
-      choices.push([`${ch.land}: ${a.title}. Best: ${this.starsText(this.best[key] || 0)}`,
-        () => this.startActivity(makeStoryActivity(ci, k, this.rng, this.level), {key, again: () => makeStoryActivity(ci, k, this.rng, this.level)})]);
-    }));
-    choices.push(["Back to the Fun Corner", () => this.funCorner()]);
-    return this.show("Replay a story activity.", "Play any trivia, maze or teamwork challenge from the story again, for practice or more stars. Replays do not change your story.", choices);
-  }
+  replayList() { return this.funCorner(); }
   showCloset() {
     const text = this.closet.length ? "Your saved looks, newest first.\n" + this.closet.map((l, i) => `${i + 1}. ${l}.`).join("\n")
       : "Your closet is empty. Play the Dress-Up Studio and choose Save this look to my closet.";
-    return this.show("My closet.", text, [["Dress-Up Studio", () => this.startFun(0)], ["Back to the Fun Corner", () => this.funCorner()]]);
+    return this.show("closet", "My closet.", text, [["Dress-Up Studio", () => this.startFun(0)], ["Back to the game list", () => this.funCorner()]]);
   }
 
   /* ----- Song Room ----- */
   songRoom(note) {
     const choices = SONGS.map(s => [`Play ${s.title}`, () => this.playSong(s)]);
     const mine = this.host.userSongs ? this.host.userSongs() : [];
-    mine.forEach((name, i) => choices.push([`Play my song: ${name}`, () => this.show(`Playing your song: ${name}.`, `Now playing ${name}. Choose Stop the music when you are done.`,
+    mine.forEach((name, i) => choices.push([`Play my song: ${name}`, () => this.show("songs", `Playing your song: ${name}.`, `Now playing ${name}. Choose Stop the music when you are done.`,
       [["Stop the music", () => this.songRoom()], ["Dance Party with this song", () => this.startActivity(new DanceParty(this.rng, this.level), {fun: 3, key: "fun-dance"})], ["Back to the Song Room", () => this.songRoom()]], {music: {user: i}})]));
-    if (this.host.canPickSongs) choices.push(["Add my own song", () => this.show("Add my own song.", "Choose a music file from your device. It is played only for you and is not shared.", [["Back to the Song Room", () => this.songRoom()]], {request: "pickSong"})]);
-    choices.push(["Back to the start", () => this.title()]);
+    if (this.host.canPickSongs) choices.push(["Add my own song", () => this.show("songs", "Add my own song.", "Choose a music file from your device. It is played only for you and is not shared.", [["Back to the Song Room", () => this.songRoom()]], {request: "pickSong"})]);
+    choices.push(["Back to the menu", () => this.title()]);
     const where = this.host.userSongPlace ? ` ${this.host.userSongPlace}` : "";
-    return this.show("Song Room.", (note ? note + " " : "") + "Choose a song to play. The three Pink Rainbows Fantasy songs were written for this game, and their words appear while they play. You can also play your own songs, such as ones you have bought." + where, choices, {music: null});
+    return this.show("songs", "Song Room.", (note ? note + " " : "") + "Choose a song to play. The three Pink Rainbows Fantasy songs were written for this game, and their words appear while they play. You can also play your own songs, such as ones you have bought." + where, choices, {music: null});
   }
   playSong(s) {
-    return this.show(`Playing ${s.title}.`, `${s.title}.\n\n` + s.words.join("\n"),
+    return this.show("songs", `Playing ${s.title}.`, `${s.title}.\n\n` + s.words.join("\n"),
       [["Stop the music", () => this.songRoom()], ["Dance Party with this song", () => this.startActivity(new DanceParty(this.rng, this.level), {fun: 3, key: "fun-dance"})], ["Back to the Song Room", () => this.songRoom()]],
       {music: s.tune});
   }
 
+  /* ----- Settings, like Thunder Ridge Heroes ----- */
+  settingsMenu(note) {
+    const st = this.settings, on = v => (v ? "on" : "off");
+    const flip = (key, name) => { st[key] = !st[key]; this.saveSettings(); this.settingsMenu(`${name} is now ${on(st[key])}.`); };
+    const vol = (key, name, step) => { st[key] = Math.max(0, Math.min(100, st[key] + step)); this.saveSettings(); this.settingsMenu(`${name} is now ${st[key]} percent.`); };
+    const lv = LEVELS[this.level];
+    return this.show("settings", "Settings.", `${note ? note + " " : ""}Choose a setting to change it. Your level is saved with your player; the other settings are remembered on this device. F2 turns reading aloud on or off, F3 sound effects and F4 music, at any time.`, [
+      [`Level: ${lv.name}, ${lv.ages}. Change the level`, () => this.levelMenu()],
+      [`Read aloud (for players without a screen reader): ${on(st.voice)}. Turn it ${on(!st.voice)}`, () => flip("voice", "Read aloud")],
+      [`Sound effects: ${on(st.sounds)}. Turn them ${on(!st.sounds)}`, () => flip("sounds", "Sound effects")],
+      [`Sound effects louder (now ${st.effects} percent)`, () => vol("effects", "Sound effects volume", 10)],
+      [`Sound effects softer (now ${st.effects} percent)`, () => vol("effects", "Sound effects volume", -10)],
+      [`Music: ${on(st.musicOn)}. Turn it ${on(!st.musicOn)}`, () => flip("musicOn", "Music")],
+      [`Music louder (now ${st.music} percent)`, () => vol("music", "Music volume", 10)],
+      [`Music softer (now ${st.music} percent)`, () => vol("music", "Music volume", -10)],
+      [`Timer for questions: ${TIMERS[st.timer | 0][0]}. Change it`, () => { st.timer = ((st.timer | 0) + 1) % TIMERS.length; this.saveSettings(); this.settingsMenu(`Timer is now ${TIMERS[st.timer][0]}.`); }],
+      [`Large text: ${on(st.big)}. Turn it ${on(!st.big)}`, () => flip("big", "Large text")],
+      [`High contrast colors: ${on(st.contrast)}. Turn them ${on(!st.contrast)}`, () => flip("contrast", "High contrast")],
+      ["Back to the menu", () => this.title()]]);
+  }
+
   /* ----- players ----- */
   names() { return Object.keys(this.data.players).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())); }
-  account() {
-    if (this.player) {
-      return this.show(`Signed in as ${this.player}.`, `You are signed in as ${this.player}. The game saves by itself after every step. ${this.gemsText()}Stars: ${this.totalStars()}.`,
-        [["Switch to another player", () => { this.signOut(); this.account(); }], ["Sign out", () => { this.signOut(); this.title(); }], ["Back to the start", () => this.title()]]);
-    }
-    const names = this.names();
-    const choices = names.map(n => [`Sign in as ${n}${this.data.players[n].hash ? " (password)" : ""}`, () => this.choosePlayer(n)]);
-    choices.push(["Make a new player", () => this.newPlayerForm()], ["Back to the start", () => this.title()]);
-    return this.show("Sign in and save progress.", (names.length ? "Choose your name, or make a new player. " : "Nobody has signed in here yet. Choose Make a new player. ") +
-      "Your story, stars and closet are saved on this device.", choices);
-  }
+  account() { return this.whoIsPlaying(); }
   choosePlayer(name, error) {
     if (!this.data.players[name].hash) return this.finishSignIn(name, false);
-    return this.show(`Sign in as ${name}.`, `${error || ""}Type the password for ${name}, then press Enter or choose Sign in.`,
-      [["Sign in", v => this.checkPassword(name, v[0] || "")], ["Back", () => this.account()]], {fields: [["Password", true]]});
+    return this.show("account", `Sign in as ${name}.`, `${error || ""}Type the password for ${name}, then press Enter or choose Sign in.`,
+      [["Sign in", v => this.checkPassword(name, v[0] || "")], ["Back", () => this.whoIsPlaying()]], {fields: [["Password", true]]});
   }
   checkPassword(name, password) {
     const p = this.data.players[name];
     if (hashPassword(password, p.salt) === p.hash) { this.tries = 0; return this.finishSignIn(name, false); }
     this.tries++;
-    if (this.tries >= 5) { this.tries = 0; this.account(); this.scene.status = "That password was wrong five times. Please ask the player to sign in."; return this.scene; }
+    if (this.tries >= 5) { this.tries = 0; this.whoIsPlaying(); this.scene.status = "That password was wrong five times. Please ask the player to sign in."; return this.scene; }
     return this.choosePlayer(name, "That password is not right. Please try again. ");
   }
   newPlayerForm(error, name) {
-    return this.show("Make a new player.", `${error || ""}Type your name. A password is optional: leave both password boxes empty, or use at least ${MIN_PASSWORD} characters. Then choose Make player.`,
-      [["Make player", v => this.createPlayer(v[0] || "", v[1] || "", v[2] || "")], ["Back", () => this.account()]],
+    return this.show("account", "Make a new player.", `${error || ""}Type your name. A password is optional: leave both password boxes empty, or use at least ${MIN_PASSWORD} characters. Then choose Make player.`,
+      [["Make player", v => this.createPlayer(v[0] || "", v[1] || "", v[2] || "")], ["Back", () => this.whoIsPlaying()]],
       {fields: [["Your name", false], ["Password (optional)", true], ["Password again", true]], values: [name || ""]});
   }
   createPlayer(name, password, again) {
@@ -308,25 +463,21 @@ class Game {
   }
   finishSignIn(name, isNew) {
     const p = this.data.players[name];
-    this.player = name; this.data.last = name;
+    this.player = name; this.data.last = name; this.guest = false;
     if (p.level && LEVELS[p.level]) this.level = p.level;
-    let note;
-    if (p.progress && p.progress.started) { this.progress = p.progress; note = "Your saved story is loaded."; }
-    else note = this.hasStory() ? "The story you were playing will now be saved for you." : "";
+    if (p.progress && p.progress.started) { this.progress = p.progress; this.fixProgress(); this.notice = "Your saved story is loaded."; }
+    else if (this.hasStory()) this.notice = "The story you were playing will now be saved for you.";
     if (!isNew) this.best = {};
     for (const [k, v] of Object.entries(p.best || {})) this.best[k] = Math.max(v, this.best[k] || 0);
     this.closet = isNew ? this.closet.concat(p.closet || []) : (p.closet || []).slice();
-    const choices = [];
-    if (this.hasStory() && !this.progress.finished) choices.push(["Continue my story", () => this.hub()]);
-    else choices.push(["Begin the adventure", () => { this.resetStory(); this.storyIntro(); }]);
-    choices.push([`Level: ${LEVELS[this.level].name}, ${LEVELS[this.level].ages}. Change level`, () => this.levelMenu()],
-      ["Fun Corner", () => this.funCorner()], ["Back to the start", () => this.title()]);
-    return this.show(`Signed in as ${name}.`, `${isNew ? `Welcome, ${name}! Your player is ready.` : `Welcome back, ${name}!`} ${note} ${this.gemsText()}Stars: ${this.totalStars()}.`,
-      choices, {sound: "chime"});
+    this.notice = `${isNew ? `Welcome, ${name}! Your player is ready.` : `Welcome back, ${name}!`} ${this.notice}`.trim();
+    this.title();
+    this.scene.sound = "chime";
+    return this.scene;
   }
   signOut() {
     this.save();
-    this.player = null; this.best = {}; this.closet = [];
+    this.player = null; this.guest = false; this.best = {}; this.closet = [];
     this.level = "explorer";
     this.resetStory();
   }
@@ -337,22 +488,22 @@ class Game {
     CHAPTERS.forEach((ch, ci) => ch.activities.forEach((a, k) => lines.push(`${ch.land}, ${a.title}: ${this.starsText(this.best[storyActivityKey(ci, k)] || 0)}.`)));
     FUN_GAMES.forEach(g => lines.push(`${g.title}: ${this.starsText(this.best["fun-" + g.key] || 0)}.`));
     const who = this.player || "Guest";
-    const story = this.progress.finished ? "You brought back the rainbow!" : this.hasStory() ? `You are in ${CHAPTERS[this.progress.chapter].land}.` : "The story has not started yet.";
-    return this.show(`My scores: ${who}. ${this.starsText(this.totalStars())}.`,
+    const story = this.progress.finished ? "You brought back the rainbow!" : this.hasStory() && this.progress.chapter < CHAPTERS.length ? `You are in ${CHAPTERS[this.progress.chapter].land}.` : "The story has not started yet.";
+    return this.show("scores", `My scores: ${who}. ${this.starsText(this.totalStars())}.`,
       `${story} ${this.gemsText()}Looks in your closet: ${this.closet.length}.\n` + lines.join("\n") +
       (this.player ? "" : "\n\nYou are playing as a guest, so these scores are lost when you close the game. Sign in to keep them."),
-      [["Back to the start", () => this.title()]]);
+      [["Back to the menu", () => this.title()]]);
   }
   helpContents() {
     const choices = MANUAL.map(([t], i) => [t, () => this.helpPage(i)]);
-    choices.push(["Back to the start", () => this.title()]);
-    return this.show("Help.", "Choose a help page.", choices);
+    choices.push(["Back to the menu", () => this.title()]);
+    return this.show("help", "How to play.", "Choose a help page.", choices);
   }
   helpPage(i) {
     const n = MANUAL.length;
-    return this.show(`Help, page ${i + 1} of ${n}: ${MANUAL[i][0]}.`, MANUAL[i][1],
-      [["Next page", () => this.helpPage((i + 1) % n)], ["Previous page", () => this.helpPage((i + n - 1) % n)], ["Help contents", () => this.helpContents()], ["Back to the start", () => this.title()]]);
+    return this.show(Object.assign({}, LOOK.help, {title: MANUAL[i][0]}), `Help, page ${i + 1} of ${n}: ${MANUAL[i][0]}.`, MANUAL[i][1],
+      [["Next page", () => this.helpPage((i + 1) % n)], ["Previous page", () => this.helpPage((i + n - 1) % n)], ["Help contents", () => this.helpContents()], ["Back to the menu", () => this.title()]]);
   }
 }
 
-if (typeof module !== "undefined") module.exports = {Game, sha256hex, hashPassword};
+if (typeof module !== "undefined") module.exports = {Game, sha256hex, hashPassword, SETTINGS_DEFAULTS};
